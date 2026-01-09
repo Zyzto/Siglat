@@ -19,7 +19,9 @@ Add to your `pubspec.yaml`:
 ```yaml
 dependencies:
   flutter_logging_service:
-    path: packages/flutter_logging_service  # For local package
+    git:
+      url: https://github.com/Zyzto/siglat.git
+      ref: main
     # Or from pub.dev when published:
     # flutter_logging_service: ^1.0.0
 ```
