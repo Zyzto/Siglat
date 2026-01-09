@@ -1,6 +1,6 @@
 name: flutter_logging_service
 description: A comprehensive logging service for Flutter apps with file persistence, log aggregation, and crash tracking.
-version: 1.0.0
+version: 0.1.0+1
 homepage: https://github.com/Zyzto/siglat
 repository: https://github.com/Zyzto/siglat
 
