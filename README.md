@@ -114,10 +114,15 @@ LoggingConfig(
 - `exportLogs()` - Export all logs to a file
 - `clearLogs()` - Clear all log files
 - `rotateAndCleanupLogs()` - Manually rotate and cleanup logs
+- `formatLogsForGitHub(String description)` - Format logs for inclusion in bug reports
 
 ### Log Helper
 
-The `Log` class provides convenient static methods with automatic component detection:
+The `Log` class provides convenient static methods with automatic component detection.
+Component names are inferred from the call stack by matching `*Service`, `*Dao`, and `*Repository` patterns.
+
+> **Performance note:** Stack trace parsing is skipped in release mode. Use the
+> `Loggable` mixin when you need component names in release builds.
 
 - `Log.debug(String message, {Object? error, StackTrace? stackTrace})`
 - `Log.info(String message, {Object? error, StackTrace? stackTrace})`
@@ -145,11 +150,16 @@ Classes using the `Loggable` mixin get automatic component name detection:
 
 ## Log Aggregation
 
-Similar log messages are automatically aggregated to reduce noise. For example:
+Similar log messages are automatically aggregated to reduce file noise. For example:
 
 ```
 [INFO] [AGGREGATED] fetchData() called 10 times (params: id=1, id=2, id=3 ... and 7 more)
 ```
+
+Unique messages are always logged to the console immediately — only repeated
+messages with the same method pattern are buffered for aggregation. The
+aggregation buffer is capped at 100 entries and auto-flushes after the
+configured `aggregationTimeout` (default 100 ms).
 
 ## Example App
 

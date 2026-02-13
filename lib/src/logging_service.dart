@@ -8,7 +8,7 @@ import 'package:path/path.dart' as path;
 import 'logging_config.dart';
 import 'logging_levels.dart';
 
-/// Represents a log entry for aggregation
+/// Represents a log entry for aggregation.
 class _LogEntry {
   final String level;
   final String message;
@@ -16,6 +16,11 @@ class _LogEntry {
   final DateTime timestamp;
   final Object? error;
   final StackTrace? stackTrace;
+
+  /// Whether this entry has already been written to console.
+  /// Set to `true` when a unique message is logged to console immediately
+  /// so that [_flushAggregatedLogs] can skip the duplicate console write.
+  bool consoleLogged = false;
 
   _LogEntry({
     required this.level,
@@ -81,10 +86,17 @@ class LoggingService {
     _logger = EasyLogger(name: config.appName);
     _aggregationEnabled = config.enableAggregation;
 
-    try {
-      // Set default log level (DEBUG in debug mode, INFO in release mode)
-      _minLogLevel = kReleaseMode ? LogLevel.info : LogLevel.debug;
+    // Set default log level (DEBUG in debug mode, INFO in release mode)
+    _minLogLevel = kReleaseMode ? LogLevel.info : LogLevel.debug;
 
+    // On web, use console-only logging (dart:io File/Directory not available)
+    if (kIsWeb) {
+      _initialized = true;
+      info('LoggingService initialized (console only)', component: 'LoggingService');
+      return;
+    }
+
+    try {
       // Determine log directory
       Directory logsDir;
       if (config.logDirectory != null) {
@@ -176,12 +188,23 @@ class LoggingService {
     await _writeLogEntry(entry);
   }
 
-  /// Check if an entry should be aggregated
+  /// Maximum number of entries to buffer before forcing a flush.
+  static const int _maxBufferSize = 100;
+
+  /// Check if an entry should be aggregated.
+  ///
+  /// Returns `true` if the entry was buffered for aggregation (caller should
+  /// NOT log to console). Returns `false` if the entry is unique and the
+  /// caller should log to console immediately.
+  ///
+  /// The entry is always added to the buffer for potential file-level
+  /// aggregation, but unique messages are shown in the console right away
+  /// so developers see logs instantly during debugging.
   static bool _shouldAggregate(_LogEntry entry) {
     if (_recentLogs.isEmpty) {
       _recentLogs.add(entry);
       _scheduleAggregationFlush();
-      return true; // Add to buffer for potential future aggregation
+      return false; // First entry — log to console immediately
     }
 
     // Find similar logs (same component, level, and similar message pattern)
@@ -194,27 +217,30 @@ class LoggingService {
         )
         .toList();
 
-    // If we have at least one similar log, add this one
-    // Don't aggregate immediately - let more accumulate, or wait for flush timer
+    // If we have at least one similar log, suppress console output and
+    // let aggregation handle it
     if (similarLogs.isNotEmpty) {
       _recentLogs.add(entry);
       _scheduleAggregationFlush();
 
-      // Only try to aggregate if we have 10+ similar logs (to allow larger batches)
-      // Otherwise, let the flush timer handle it when it fires
+      // Aggregate eagerly once we have 10+ similar logs
       if (similarLogs.length >= 9) {
-        // 9 existing + 1 new = 10 total
         _tryAggregate(entry);
+      }
+
+      // Force flush if buffer is getting too large
+      if (_recentLogs.length >= _maxBufferSize) {
+        _flushAggregatedLogs();
       }
       return true;
     }
 
-    // No similar logs found - this is a different type of log
-    // Flush any pending aggregated logs before adding this new one
+    // No similar logs found — flush pending aggregated logs, buffer this
+    // new entry, but let the caller log to console immediately.
     _flushAggregatedLogs();
     _recentLogs.add(entry);
     _scheduleAggregationFlush();
-    return true; // Still buffer it in case more similar logs come
+    return false; // Unique message — log to console immediately
   }
 
   /// Write a single log entry to file
@@ -589,22 +615,25 @@ class LoggingService {
 
     // Write any remaining individual logs that couldn't be aggregated
     for (final entry in remaining) {
-      final componentStr = entry.component != null
-          ? '[${entry.component}] '
-          : '';
-      final message = '$componentStr${entry.message}';
-      switch (entry.level) {
-        case 'DEBUG':
-          _logger?.debug(message);
-          break;
-        case 'INFO':
-          _logger?.info(message);
-          break;
-        case 'WARNING':
-          _logger?.warning(message);
-          break;
-        default:
-          _logger?.info(message);
+      // Only write to console if it hasn't been logged there already
+      if (!entry.consoleLogged) {
+        final componentStr = entry.component != null
+            ? '[${entry.component}] '
+            : '';
+        final message = '$componentStr${entry.message}';
+        switch (entry.level) {
+          case 'DEBUG':
+            _logger?.debug(message);
+            break;
+          case 'INFO':
+            _logger?.info(message);
+            break;
+          case 'WARNING':
+            _logger?.warning(message);
+            break;
+          default:
+            _logger?.info(message);
+        }
       }
       _writeLogEntry(entry);
     }
@@ -838,7 +867,7 @@ class LoggingService {
     // Check log level
     if (!_shouldLog(LogLevel.debug)) return;
 
-    // Check if this should be aggregated (before logging to console)
+    // Check if this should be aggregated
     final now = DateTime.now();
     final entry = _LogEntry(
       level: 'DEBUG',
@@ -850,22 +879,28 @@ class LoggingService {
     );
 
     if (_aggregationEnabled && error == null && stackTrace == null) {
-      final shouldAggregate = _shouldAggregate(entry);
-      if (shouldAggregate) {
-        // Entry was added to _recentLogs and aggregation was attempted
-        // Don't log to console yet - will be logged when aggregated or flushed
-        // File logging will happen in _writeToFile which is called after aggregation check
+      final suppressed = _shouldAggregate(entry);
+      if (suppressed) {
+        // Similar log exists — buffered for aggregation; skip console output.
         return;
       }
+      // Unique entry — already buffered for file aggregation.
+      // Log to console now; mark it so the flush won't duplicate the console write.
+      entry.consoleLogged = true;
+      final componentStr = component != null ? '[$component] ' : '';
+      _logger?.debug('$componentStr$message');
+      if (error != null) {
+        _logger?.debug('Error: $error');
+      }
+      return;
     }
 
-    // Log to console immediately (not aggregated)
+    // Aggregation disabled or has error/stackTrace — log immediately
     final componentStr = component != null ? '[$component] ' : '';
     _logger?.debug('$componentStr$message');
     if (error != null) {
       _logger?.debug('Error: $error');
     }
-    // Write to file (not aggregated)
     _writeToFile('DEBUG', message, component, error, stackTrace);
   }
 
@@ -886,7 +921,7 @@ class LoggingService {
     // Check log level
     if (!_shouldLog(LogLevel.info)) return;
 
-    // Check if this should be aggregated (before logging to console)
+    // Check if this should be aggregated
     final now = DateTime.now();
     final entry = _LogEntry(
       level: 'INFO',
@@ -898,21 +933,25 @@ class LoggingService {
     );
 
     if (_aggregationEnabled && error == null && stackTrace == null) {
-      final shouldAggregate = _shouldAggregate(entry);
-      if (shouldAggregate) {
-        // Entry was added to _recentLogs and aggregation was attempted
-        // Don't log to console yet - will be logged when aggregated or flushed
+      final suppressed = _shouldAggregate(entry);
+      if (suppressed) {
         return;
       }
+      entry.consoleLogged = true;
+      final componentStr = component != null ? '[$component] ' : '';
+      _logger?.info('$componentStr$message');
+      if (error != null) {
+        _logger?.info('Error: $error');
+      }
+      return;
     }
 
-    // Log to console immediately (not aggregated)
+    // Aggregation disabled or has error/stackTrace — log immediately
     final componentStr = component != null ? '[$component] ' : '';
     _logger?.info('$componentStr$message');
     if (error != null) {
       _logger?.info('Error: $error');
     }
-    // Write to file (not aggregated)
     _writeToFile('INFO', message, component, error, stackTrace);
   }
 
@@ -925,7 +964,7 @@ class LoggingService {
     // Check log level
     if (!_shouldLog(LogLevel.warning)) return;
 
-    // Check if this should be aggregated (before logging to console)
+    // Check if this should be aggregated
     final now = DateTime.now();
     final entry = _LogEntry(
       level: 'WARNING',
@@ -937,21 +976,25 @@ class LoggingService {
     );
 
     if (_aggregationEnabled && error == null && stackTrace == null) {
-      final shouldAggregate = _shouldAggregate(entry);
-      if (shouldAggregate) {
-        // Entry was added to _recentLogs and aggregation was attempted
-        // Don't log to console yet - will be logged when aggregated or flushed
+      final suppressed = _shouldAggregate(entry);
+      if (suppressed) {
         return;
       }
+      entry.consoleLogged = true;
+      final componentStr = component != null ? '[$component] ' : '';
+      _logger?.warning('$componentStr$message');
+      if (error != null) {
+        _logger?.warning('Error: $error');
+      }
+      return;
     }
 
-    // Log to console immediately (not aggregated)
+    // Aggregation disabled or has error/stackTrace — log immediately
     final componentStr = component != null ? '[$component] ' : '';
     _logger?.warning('$componentStr$message');
     if (error != null) {
       _logger?.warning('Error: $error');
     }
-    // Write to file (not aggregated)
     _writeToFile('WARNING', message, component, error, stackTrace);
   }
 
@@ -1164,7 +1207,14 @@ class LoggingService {
         }
       } else {
         buffer.writeln('=== MAIN LOG ===');
-        buffer.writeln('(No log file found)');
+        if (kIsWeb) {
+          buffer.writeln(
+            'On web, logs are displayed in the browser console.\n'
+            'Open DevTools (F12) → Console to view them.',
+          );
+        } else {
+          buffer.writeln('(No log file found)');
+        }
         buffer.writeln('');
       }
 
@@ -1429,6 +1479,9 @@ class LoggingService {
       throw StateError('LoggingService not initialized. Call init() first.');
     }
 
+    // On web (console-only), nothing to clear
+    if (_logFile == null) return true;
+
     try {
       // Clear main log
       if (_logFile != null && await _logFile!.exists()) {
@@ -1467,28 +1520,7 @@ class LoggingService {
     }
   }
 
-  /// Send logs to GitHub as an issue
-  static Future<bool> sendLogsToGitHub(String title, String description) async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-
-    try {
-      // GitHub token is no longer supported - return false
-      error('GitHub issue creation is not available (GITHUB_TOKEN removed)');
-      return false;
-    } catch (e, stackTrace) {
-      error(
-        'Failed to send logs to GitHub',
-        component: 'LoggingService',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      return false;
-    }
-  }
-
-  /// Format logs for GitHub issue body
+  /// Format logs for inclusion in bug reports or issue bodies.
   static Future<String> formatLogsForGitHub(String userDescription) async {
     if (!_initialized || _config == null) {
       throw StateError('LoggingService not initialized. Call init() first.');
@@ -1500,8 +1532,16 @@ class LoggingService {
     buffer.writeln('---');
     buffer.writeln('');
 
+    // On web (console-only), no file logs to include
+    if (_logFile == null) {
+      buffer.writeln('### Logs (web)');
+      buffer.writeln('Logs are in the browser console. Open DevTools (F12) → Console.');
+      buffer.writeln('');
+      return buffer.toString();
+    }
+
     // Add main log (last 5000 lines)
-    if (_logFile != null && await _logFile!.exists()) {
+    if (await _logFile!.exists()) {
       final logContent = await _logFile!.readAsString();
       final lines = logContent.split('\n');
       final recentLines = lines.length > 5000
