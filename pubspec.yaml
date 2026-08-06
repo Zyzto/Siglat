@@ -1,8 +1,9 @@
 name: flutter_logging_service
-description: A comprehensive logging service for Flutter apps with file persistence, log aggregation, and crash tracking.
-version: 0.1.0+1
+description: A comprehensive logging service for Flutter apps with file persistence, log aggregation, crash tracking, sessions, masking, and isolate-backed writes.
+version: 0.2.0
 homepage: https://github.com/Zyzto/siglat
 repository: https://github.com/Zyzto/siglat
+license: MPL-2.0
 
 environment:
   sdk: ^3.0.0
@@ -11,9 +12,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  easy_logger: ^0.0.2
   path_provider: ^2.1.2
   path: ^1.9.0
+  archive: ^4.0.0
 
 dev_dependencies:
   flutter_test:

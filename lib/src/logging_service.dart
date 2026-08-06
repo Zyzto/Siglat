@@ -1,858 +1,372 @@
-import 'dart:io';
-import 'dart:convert';
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:easy_logger/easy_logger.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as path;
+
+import 'console_logger.dart';
+import 'log_aggregation.dart';
+import 'log_backpressure.dart';
+import 'log_file_store.dart';
+import 'log_masking.dart';
+import 'log_record.dart';
+import 'log_ring_buffer.dart';
+import 'log_session.dart';
 import 'logging_config.dart';
 import 'logging_levels.dart';
 
-/// Represents a log entry for aggregation.
-class _LogEntry {
-  final String level;
-  final String message;
-  final String? component;
-  final DateTime timestamp;
-  final Object? error;
-  final StackTrace? stackTrace;
-
-  /// Whether this entry has already been written to console.
-  /// Set to `true` when a unique message is logged to console immediately
-  /// so that [_flushAggregatedLogs] can skip the duplicate console write.
-  bool consoleLogged = false;
-
-  _LogEntry({
-    required this.level,
-    required this.message,
-    this.component,
-    required this.timestamp,
-    this.error,
-    this.stackTrace,
-  });
-}
-
-/// Represents an aggregated log group
-class _AggregatedLogGroup {
-  final String level;
-  final String? component;
-  final String baseMessage;
-  final List<String> variableParts;
-  final int count;
-  final DateTime firstTimestamp;
-  final DateTime lastTimestamp;
-
-  _AggregatedLogGroup({
-    required this.level,
-    this.component,
-    required this.baseMessage,
-    required this.variableParts,
-    required this.count,
-    required this.firstTimestamp,
-    required this.lastTimestamp,
-  });
-}
-
+/// Core logging service with file persistence, aggregation, sessions,
+/// masking, streaming, and optional isolate-backed writes.
 class LoggingService {
-  static EasyLogger? _logger;
+  static ConsoleLogger? _console;
   static LoggingConfig? _config;
-
-  static File? _logFile;
-  static File? _crashLogFile;
   static bool _initialized = false;
+  static bool _disableFileLogging = false;
+
+  static LogFileStore? _store;
+  static LogAggregator? _aggregator;
+  static bool _aggregationEnabled = true;
+
+  static int _minLogLevel = 0;
   static DateTime? _lastCrashTime;
   static String? _lastCrashSummary;
 
-  // Log aggregation
-  static final List<_LogEntry> _recentLogs = [];
-  static Timer? _aggregationTimer;
-  static bool _aggregationEnabled = true;
+  static final LogSession _session = LogSession();
+  static final LogMasker _masker = LogMasker();
+  static LogRingBuffer _ring = LogRingBuffer();
+  static LogBackpressure _backpressure = LogBackpressure();
 
-  // Log level configuration
-  static int _minLogLevel = 0; // 0=DEBUG, 1=INFO, 2=WARNING, 3=ERROR, 4=SEVERE
+  static final StreamController<LogRecord> _streamController =
+      StreamController<LogRecord>.broadcast();
 
-  static bool _disableFileLogging = false;
+  /// Real-time log stream (post-mask, pre-file-aggregation).
+  static Stream<LogRecord> get stream => _streamController.stream;
 
-  /// Disable file logging (useful for tests)
+  /// Current session id, if any.
+  static String? get sessionId => _session.id;
+
+  /// In-memory ring buffer snapshot.
+  static List<LogRecord> get bufferedRecords => _ring.records;
+
+  /// Disable file logging (useful for tests). Forces [MemoryLogFileStore].
   static void disableFileLogging() {
     _disableFileLogging = true;
   }
 
-  /// Initialize logging service with file persistence
-  static Future<void> init(LoggingConfig config) async {
+  /// Initialize logging. Safe to call again after [dispose].
+  ///
+  /// [console] is for tests (inject output / release flags); omit in apps.
+  static Future<void> init(
+    LoggingConfig config, {
+    LogFileStore? store,
+    ConsoleLogger? console,
+  }) async {
     if (_initialized) return;
 
     _config = config;
-    _logger = EasyLogger(name: config.appName);
+    _console = console ??
+        ConsoleLogger(
+          name: config.appName,
+          enabled: config.enableConsole,
+          enabledInRelease: config.enableConsoleInRelease,
+        );
     _aggregationEnabled = config.enableAggregation;
+    _minLogLevel = config.resolveMinLogLevel(releaseMode: kReleaseMode);
+    _ring = LogRingBuffer(limit: config.bufferLimit);
+    _backpressure = LogBackpressure(
+      queueCapacity: config.writeQueueCapacity,
+      perLevelQuotas: config.perLevelQuotas,
+      quotaWindow: config.quotaWindow,
+    );
 
-    // Set default log level (DEBUG in debug mode, INFO in release mode)
-    _minLogLevel = kReleaseMode ? LogLevel.info : LogLevel.debug;
-
-    // On web, use console-only logging (dart:io File/Directory not available)
-    if (kIsWeb) {
-      _initialized = true;
-      info('LoggingService initialized (console only)', component: 'LoggingService');
-      return;
+    if (config.enableDefaultMasking) {
+      _masker.addRules(LogMasker.defaultRules());
     }
 
+    _aggregator = LogAggregator(
+      timeout: config.aggregationTimeout,
+      onFlush: _onAggregationFlush,
+    );
+
     try {
-      // Determine log directory
-      Directory logsDir;
-      if (config.logDirectory != null) {
-        logsDir = Directory(config.logDirectory!);
-      } else {
-        final directory = await getApplicationDocumentsDirectory();
-        logsDir = Directory(path.join(directory.path, 'logs'));
+      _store = store ??
+          ((_disableFileLogging || kIsWeb)
+              ? MemoryLogFileStore()
+              : createPlatformLogFileStore(
+                  useIsolate: config.useIsolateWriter,
+                ));
+
+      final logsDir = await _resolveLogsDir(config);
+      await _store!.open(
+        logsDir: logsDir,
+        logFileName: config.logFileName,
+        crashLogFileName: config.crashLogFileName,
+        maxLogFileSize: config.maxLogFileSize,
+        maxLogFiles: config.maxLogFiles,
+        maxTotalLogSize: config.maxTotalLogSize,
+      );
+
+      if (config.logsRetention != null) {
+        await _store!.clearLogsBefore(config.logsRetention!);
       }
 
-      if (!await logsDir.exists()) {
-        await logsDir.create(recursive: true);
-      }
-
-      _logFile = File(path.join(logsDir.path, config.logFileName));
-      _crashLogFile = File(path.join(logsDir.path, config.crashLogFileName));
-
-      // Check and rotate logs if they're too large on startup
-      await _checkAndRotateLogsOnStartup();
-
-      // Load last crash info if available
       await _loadLastCrashInfo();
 
       _initialized = true;
-      info('LoggingService initialized', component: 'LoggingService');
-    } catch (e) {
-      // Fallback to console only if file initialization fails
-      _logger?.error('[LoggingService] Failed to initialize LoggingService: $e');
-      _initialized = false;
-    }
-  }
 
-
-  /// Check if a log level should be logged
-  static bool _shouldLog(int level) {
-    return level >= _minLogLevel;
-  }
-
-  /// Load last crash information
-  static Future<void> _loadLastCrashInfo() async {
-    try {
-      if (_crashLogFile != null && await _crashLogFile!.exists()) {
-        final content = await _crashLogFile!.readAsString();
-        final lines = content.split('\n');
-        if (lines.isNotEmpty) {
-          // Find last crash entry (look for timestamp)
-          for (int i = lines.length - 1; i >= 0; i--) {
-            if (lines[i].contains('CRASH') || lines[i].contains('SEVERE')) {
-              _lastCrashTime = DateTime.now(); // Approximate
-              _lastCrashSummary = lines[i].length > 100
-                  ? '${lines[i].substring(0, 100)}...'
-                  : lines[i];
-              break;
-            }
-          }
-        }
+      if (config.startNewSession) {
+        startSession(extra: config.sessionStartExtra);
+      } else {
+        info('LoggingService initialized', component: 'LoggingService');
       }
     } catch (e) {
-      // Ignore errors loading crash info
+      _console?.error('[LoggingService] Failed to initialize: $e');
+      await _resetPartialState();
+      // Console-only fallback — rebuild aggregator after partial reset.
+      _aggregator = LogAggregator(
+        timeout: config.aggregationTimeout,
+        onFlush: _onAggregationFlush,
+      );
+      _store = MemoryLogFileStore();
+      await _store!.open(
+        logsDir: 'fallback',
+        logFileName: config.logFileName,
+        crashLogFileName: config.crashLogFileName,
+        maxLogFileSize: config.maxLogFileSize,
+        maxLogFiles: config.maxLogFiles,
+        maxTotalLogSize: config.maxTotalLogSize,
+        runStartupMaintenance: false,
+      );
+      _initialized = true;
+      info(
+        'LoggingService initialized (console/memory fallback)',
+        component: 'LoggingService',
+      );
     }
   }
 
-  /// Write log to file (with aggregation support)
-  /// This is called after aggregation check, so entry is already processed
-  static Future<void> _writeToFile(
-    String level,
-    String message,
-    String? component, [
-    Object? error,
-    StackTrace? stackTrace,
-  ]) async {
-    if (_disableFileLogging) return; // Skip file logging in tests
-    if (!_initialized || _config == null) {
-      return; // Cannot write if not initialized
+  static Future<String> _resolveLogsDir(LoggingConfig config) async {
+    if (config.logDirectory != null) return config.logDirectory!;
+    if (kIsWeb || _disableFileLogging || _store is MemoryLogFileStore) {
+      return 'memory';
+    }
+    final directory = await getApplicationDocumentsDirectory();
+    return p.join(directory.path, 'logs');
+  }
+
+  static Future<String> _resolveExportDir() async {
+    if (kIsWeb || _disableFileLogging || _store is MemoryLogFileStore) {
+      return 'memory-exports';
+    }
+    final directory = await getApplicationDocumentsDirectory();
+    return p.join(directory.path, 'exports');
+  }
+
+  static Future<void> _resetPartialState() async {
+    try {
+      await _store?.dispose();
+    } catch (_) {}
+    _store = null;
+    _aggregator?.dispose();
+    _aggregator = null;
+    _initialized = false;
+  }
+
+  /// Set minimum log level at runtime.
+  static void setMinLogLevel(int level) {
+    _minLogLevel = level;
+  }
+
+  /// Current minimum log level.
+  static int get minLogLevel => _minLogLevel;
+
+  /// Enable or disable log aggregation.
+  static void setAggregationEnabled(bool enabled) {
+    _aggregationEnabled = enabled;
+    if (!enabled) {
+      _aggregator?.flush();
+    }
+  }
+
+  /// Start a new logging session.
+  static String startSession({String? extra}) {
+    final id = _session.start(extra: extra);
+    final extraPart = extra != null && extra.isNotEmpty ? ' ($extra)' : '';
+    info('Session started$extraPart', component: 'LoggingService');
+    return id;
+  }
+
+  /// Add a masking rule (applied before console/file/stream).
+  static void addMaskingRule(MaskingRule rule) => _masker.addRule(rule);
+
+  /// Add multiple masking rules.
+  static void addMaskingRules(Iterable<MaskingRule> rules) =>
+      _masker.addRules(rules);
+
+  /// Clear all masking rules.
+  static void clearMaskingRules() => _masker.clear();
+
+  static bool _shouldLog(int level) => level >= _minLogLevel;
+
+  static void _emit(LogRecord record, {required bool allowAggregate}) {
+    _ring.add(record);
+    if (!_streamController.isClosed) {
+      _streamController.add(record);
     }
 
-    if (_logFile == null) return;
+    final hasError = record.error != null || record.stackTrace != null;
+    final aggregator = _aggregator;
+    if (_aggregationEnabled &&
+        aggregator != null &&
+        allowAggregate &&
+        !hasError &&
+        record.level <= LogLevel.warning) {
+      final entry = AggregationEntry(record);
+      final result = aggregator.accept(entry);
+      if (!result.suppressConsole) {
+        entry.consoleLogged = true;
+        _consoleWrite(record.levelName, _consoleText(record));
+      }
+      return;
+    }
 
-    final now = DateTime.now();
-    final entry = _LogEntry(
+    _consoleWrite(record.levelName, _consoleText(record));
+    if (record.error != null) {
+      _consoleWrite(record.levelName, 'Error: ${record.error}');
+    }
+    _writeRecord(record);
+  }
+
+  static String _consoleText(LogRecord record) {
+    final componentStr =
+        record.component != null ? '[${record.component}] ' : '';
+    return '$componentStr${record.maskedMessage}';
+  }
+
+  static void _consoleWrite(String levelName, String message) {
+    final console = _console;
+    if (console == null) return;
+    switch (levelName) {
+      case 'DEBUG':
+        console.debug(message);
+      case 'INFO':
+        console.info(message);
+      case 'WARNING':
+        console.warning(message);
+      case 'ERROR':
+      case 'SEVERE':
+        // easy_logger parity: SEVERE uses error styling and [ERROR] label
+        console.error(message);
+      default:
+        console.info(message);
+    }
+  }
+
+  static void _writeRecord(LogRecord record) {
+    final store = _store;
+    if (store == null || !_initialized) return;
+    _backpressure.enqueue();
+    store.append(record.toFileLine()).whenComplete(_backpressure.dequeue);
+  }
+
+  static void _onAggregationFlush(
+    List<AggregationEntry> individuals,
+    List<AggregatedGroup> groups,
+  ) {
+    for (final group in groups) {
+      _consoleWrite(group.levelName, group.toConsoleMessage());
+      final store = _store;
+      if (store != null) {
+        _backpressure.enqueue();
+        store.append(group.toFileLine()).whenComplete(_backpressure.dequeue);
+      }
+    }
+    for (final entry in individuals) {
+      if (!entry.consoleLogged) {
+        _consoleWrite(entry.record.levelName, _consoleText(entry.record));
+      }
+      _writeRecord(entry.record);
+    }
+  }
+
+  static LogRecord _buildRecord({
+    required int level,
+    required String levelName,
+    required String message,
+    String? component,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    final maskedMessage = _masker.mask(message);
+    final maskedError = error == null ? null : _masker.mask(error.toString());
+    return LogRecord(
+      timestamp: DateTime.now(),
       level: level,
+      levelName: levelName,
+      message: message,
+      maskedMessage: maskedMessage,
+      component: component,
+      error: maskedError,
+      stackTrace: stackTrace,
+      sessionId: _session.id,
+    );
+  }
+
+  static void _log({
+    required int level,
+    required String levelName,
+    required String message,
+    String? component,
+    Object? error,
+    StackTrace? stackTrace,
+    bool allowAggregate = true,
+    bool writeCrash = false,
+  }) {
+    if (!_shouldLog(level)) return;
+    if (level == LogLevel.debug && kReleaseMode) return;
+    if (_backpressure.shouldDrop(level)) return;
+
+    final record = _buildRecord(
+      level: level,
+      levelName: levelName,
       message: message,
       component: component,
-      timestamp: now,
       error: error,
       stackTrace: stackTrace,
     );
 
-    // Write individual log (aggregation was already handled in debug/info/warning methods)
-    await _writeLogEntry(entry);
+    if (writeCrash) {
+      _writeCrash(record);
+      _lastCrashTime = record.timestamp;
+      _lastCrashSummary = record.maskedMessage.length > 100
+          ? '${record.maskedMessage.substring(0, 100)}...'
+          : record.maskedMessage;
+    }
+
+    _emit(record, allowAggregate: allowAggregate);
   }
 
-  /// Maximum number of entries to buffer before forcing a flush.
-  static const int _maxBufferSize = 100;
-
-  /// Check if an entry should be aggregated.
-  ///
-  /// Returns `true` if the entry was buffered for aggregation (caller should
-  /// NOT log to console). Returns `false` if the entry is unique and the
-  /// caller should log to console immediately.
-  ///
-  /// The entry is always added to the buffer for potential file-level
-  /// aggregation, but unique messages are shown in the console right away
-  /// so developers see logs instantly during debugging.
-  static bool _shouldAggregate(_LogEntry entry) {
-    if (_recentLogs.isEmpty) {
-      _recentLogs.add(entry);
-      _scheduleAggregationFlush();
-      return false; // First entry — log to console immediately
+  static void _writeCrash(LogRecord record) {
+    final store = _store;
+    if (store == null) return;
+    final buffer = StringBuffer()
+      ..writeln('=' * 80)
+      ..writeln('CRASH [${record.timestamp.toIso8601String()}]')
+      ..writeln('Message: ${record.maskedMessage}');
+    if (record.error != null) {
+      buffer.writeln('Error: ${record.error}');
     }
-
-    // Find similar logs (same component, level, and similar message pattern)
-    final similarLogs = _recentLogs
-        .where(
-          (log) =>
-              log.component == entry.component &&
-              log.level == entry.level &&
-              _isSimilarMessage(log.message, entry.message),
-        )
-        .toList();
-
-    // If we have at least one similar log, suppress console output and
-    // let aggregation handle it
-    if (similarLogs.isNotEmpty) {
-      _recentLogs.add(entry);
-      _scheduleAggregationFlush();
-
-      // Aggregate eagerly once we have 10+ similar logs
-      if (similarLogs.length >= 9) {
-        _tryAggregate(entry);
-      }
-
-      // Force flush if buffer is getting too large
-      if (_recentLogs.length >= _maxBufferSize) {
-        _flushAggregatedLogs();
-      }
-      return true;
+    if (record.stackTrace != null) {
+      buffer.writeln('StackTrace:');
+      buffer.writeln(record.stackTrace);
     }
-
-    // No similar logs found — flush pending aggregated logs, buffer this
-    // new entry, but let the caller log to console immediately.
-    _flushAggregatedLogs();
-    _recentLogs.add(entry);
-    _scheduleAggregationFlush();
-    return false; // Unique message — log to console immediately
-  }
-
-  /// Write a single log entry to file
-  static Future<void> _writeLogEntry(_LogEntry entry) async {
-    if (_disableFileLogging) return; // Skip file logging in tests
-    if (_logFile == null) return; // Add this check
-    try {
-      final timestamp = entry.timestamp.toIso8601String();
-      final buffer = StringBuffer();
-      final componentStr = entry.component != null
-          ? '[${entry.component}] '
-          : '';
-      buffer.writeln(
-        '[$timestamp] [${entry.level}] $componentStr${entry.message}',
-      );
-
-      if (entry.error != null) {
-        buffer.writeln('Error: ${entry.error}');
-      }
-
-      if (entry.stackTrace != null) {
-        buffer.writeln('StackTrace: ${entry.stackTrace}');
-      }
-
-      // Check file size and rotate if needed (check more aggressively)
-      if (await _logFile!.exists()) {
-        final size = await _logFile!.length();
-        // Rotate if file exceeds 80% of max size (rotate before hitting limit)
-        if (size > (_config!.maxLogFileSize * 0.8)) {
-          await _rotateLogs();
-        }
-      }
-
-      await _logFile!.writeAsString(
-        buffer.toString(),
-        mode: FileMode.append,
-        flush: true,
-      );
-    } catch (e) {
-      // Silently fail if file writing fails
-      _logger?.error('[LoggingService] Failed to write to log file: $e');
+    if (record.sessionId != null) {
+      buffer.writeln('Session: ${record.sessionId}');
     }
-  }
-
-  /// Try to aggregate a log entry with recent logs
-  static void _tryAggregate(_LogEntry entry) {
-    // Find similar logs (same component, level, similar message pattern)
-    // Note: entry is already in _recentLogs at this point
-    final similarLogs = _recentLogs
-        .where(
-          (log) =>
-              log.component == entry.component &&
-              log.level == entry.level &&
-              _isSimilarMessage(log.message, entry.message),
-        )
-        .toList();
-
-    // Need at least 2 similar logs (including current entry) to aggregate
-    if (similarLogs.length < 2) return;
-
-    // Extract base message and variable parts from all similar logs
-    final allMessages = similarLogs.map((l) => l.message).toList();
-    final baseMessage = _extractBaseMessage(allMessages);
-    if (baseMessage == null) {
-      // If we can't extract base message, try a simpler approach
-      // Just check if all messages have the same method name
-      final methodNames = allMessages
-          .map((m) => m.split('(').first.trim())
-          .toSet();
-      if (methodNames.length == 1) {
-        // All have same method name, use it as base
-        final simpleBase = '${methodNames.first}()';
-        final variableParts = similarLogs
-            .map((log) => _extractVariableParts(log.message, simpleBase))
-            .toList();
-        final group = _AggregatedLogGroup(
-          level: entry.level,
-          component: entry.component,
-          baseMessage: simpleBase,
-          variableParts: variableParts,
-          count: similarLogs.length,
-          firstTimestamp: similarLogs.first.timestamp,
-          lastTimestamp: entry.timestamp,
-        );
-        _recentLogs.removeWhere((log) => similarLogs.contains(log));
-        _writeAggregatedLog(group);
-      }
-      return;
-    }
-
-    // Extract variable parts
-    final variableParts = similarLogs
-        .map((log) => _extractVariableParts(log.message, baseMessage))
-        .toList();
-
-    // Create aggregated group (count includes all similar logs)
-    final group = _AggregatedLogGroup(
-      level: entry.level,
-      component: entry.component,
-      baseMessage: baseMessage,
-      variableParts: variableParts,
-      count: similarLogs.length,
-      firstTimestamp: similarLogs.first.timestamp,
-      lastTimestamp: entry.timestamp,
-    );
-
-    // Remove similar logs from recent logs (they'll be written as aggregated)
-    _recentLogs.removeWhere((log) => similarLogs.contains(log));
-
-    // Write aggregated log (this will also log to console)
-    _writeAggregatedLog(group);
-  }
-
-  /// Check if two messages are similar (same method, different parameters)
-  static bool _isSimilarMessage(String msg1, String msg2) {
-    // Extract method name (text before first parenthesis)
-    final method1 = msg1.split('(').first.trim();
-    final method2 = msg2.split('(').first.trim();
-
-    if (method1 != method2) return false;
-
-    // Check if both have parameters (must have opening parenthesis)
-    if (!msg1.contains('(') || !msg2.contains('(')) return false;
-
-    // Both must have the same method name and both have parameters
-    return true;
-  }
-
-  /// Extract base message pattern from multiple similar messages
-  static String? _extractBaseMessage(List<String> messages) {
-    if (messages.isEmpty) return null;
-
-    final first = messages.first;
-    final methodName = first.split('(').first.trim();
-
-    // Extract parameter patterns from all messages
-    final patterns = messages.map((msg) {
-      // Match content inside first set of parentheses
-      final match = RegExp(r'\(([^)]+)\)').firstMatch(msg);
-      return match?.group(1) ?? '';
-    }).toList();
-
-    // Check if all patterns are non-empty and unique (different parameters)
-    // This means we can aggregate them
-    if (patterns.every((p) => p.isNotEmpty)) {
-      // Count how many times each pattern appears
-      final patternCounts = <String, int>{};
-      for (final pattern in patterns) {
-        patternCounts[pattern] = (patternCounts[pattern] ?? 0) + 1;
-      }
-
-      // If all patterns appear exactly once, they're all different - can aggregate
-      if (patternCounts.values.every((count) => count == 1)) {
-        return '$methodName()';
-      }
-    }
-
-    return null;
-  }
-
-  /// Extract variable parts from a message
-  static String _extractVariableParts(String message, String baseMessage) {
-    final match = RegExp(r'\(([^)]+)\)').firstMatch(message);
-    return match?.group(1) ?? '';
-  }
-
-  /// Write an aggregated log entry
-  static Future<void> _writeAggregatedLog(_AggregatedLogGroup group) async {
-    if (_disableFileLogging) return; // Skip file logging in tests
-    if (_logFile == null) return; // Add this check too
-    try {
-      final timestamp = group.firstTimestamp.toIso8601String();
-      final buffer = StringBuffer();
-      final componentStr = group.component != null
-          ? '[${group.component}] '
-          : '';
-
-      // Format aggregated message
-      final summary = _formatAggregatedSummary(group);
-      buffer.writeln(
-        '[$timestamp] [${group.level}] [AGGREGATED] $componentStr${group.baseMessage} called ${group.count} times $summary',
-      );
-
-      // Check file size and rotate if needed (check more aggressively)
-      if (await _logFile!.exists()) {
-        final size = await _logFile!.length();
-        // Rotate if file exceeds 80% of max size (rotate before hitting limit)
-        if (size > (_config!.maxLogFileSize * 0.8)) {
-          await _rotateLogs();
-        }
-      }
-
-      await _logFile!.writeAsString(
-        buffer.toString(),
-        mode: FileMode.append,
-        flush: true,
-      );
-
-      // Also log to console with appropriate level
-      final componentStr2 = group.component != null
-          ? '[${group.component}] '
-          : '';
-      final aggregatedMessage =
-          '[AGGREGATED] $componentStr2${group.baseMessage} called ${group.count} times $summary';
-      switch (group.level) {
-        case 'DEBUG':
-          _logger?.debug(aggregatedMessage);
-          break;
-        case 'INFO':
-          _logger?.info(aggregatedMessage);
-          break;
-        case 'WARNING':
-          _logger?.warning(aggregatedMessage);
-          break;
-        case 'ERROR':
-        case 'SEVERE':
-          _logger?.error(aggregatedMessage);
-          break;
-        default:
-          _logger?.info(aggregatedMessage);
-      }
-    } catch (e) {
-      _logger?.error('[LoggingService] Failed to write aggregated log: $e');
-    }
-  }
-
-  /// Format summary of aggregated variable parts
-  static String _formatAggregatedSummary(_AggregatedLogGroup group) {
-    if (group.variableParts.isEmpty) return '';
-
-    // Try to extract common parameter names and values
-    final paramMap = <String, List<String>>{};
-
-    for (final part in group.variableParts) {
-      // Parse parameters like "date=2025-11-01" or "habitId=20"
-      final params = part.split(',');
-      for (final param in params) {
-        final trimmed = param.trim();
-        final match = RegExp(r'(\w+)=(.+)').firstMatch(trimmed);
-        if (match != null) {
-          final key = match.group(1)!;
-          final value = match.group(2)!;
-          paramMap.putIfAbsent(key, () => []).add(value);
-        }
-      }
-    }
-
-    if (paramMap.isEmpty) {
-      // Fallback: just show count of unique values
-      final uniqueParts = group.variableParts.toSet();
-      if (uniqueParts.length <= 10) {
-        return '(params: ${uniqueParts.join(", ")})';
-      } else {
-        return '(params: ${uniqueParts.take(5).join(", ")} ... and ${uniqueParts.length - 5} more)';
-      }
-    }
-
-    // Format each parameter
-    final summaries = <String>[];
-    for (final entry in paramMap.entries) {
-      final key = entry.key;
-      final values = entry.value.toSet().toList();
-
-      if (values.length == 1) {
-        summaries.add('$key=${values.first}');
-      } else if (values.length <= 5) {
-        summaries.add('$key: ${values.join(", ")}');
-      } else {
-        // Try to detect ranges (for dates, IDs)
-        final sorted =
-            values
-                .map((v) {
-                  // Try to parse as number
-                  final num = int.tryParse(v);
-                  if (num != null) return num;
-                  // Try to parse as date
-                  final date = DateTime.tryParse(v);
-                  if (date != null) return date.millisecondsSinceEpoch;
-                  return null;
-                })
-                .whereType<num>()
-                .toList()
-              ..sort();
-
-        if (sorted.length == values.length && sorted.length > 1) {
-          summaries.add('$key: ${values.first} to ${values.last}');
-        } else {
-          summaries.add(
-            '$key: ${values.take(3).join(", ")} ... and ${values.length - 3} more',
-          );
-        }
-      }
-    }
-
-    return summaries.isEmpty ? '' : '(${summaries.join(", ")})';
-  }
-
-  /// Schedule aggregation flush
-  static void _scheduleAggregationFlush() {
-    _aggregationTimer?.cancel();
-    _aggregationTimer = Timer(_config?.aggregationTimeout ?? const Duration(milliseconds: 100), () {
-      _flushAggregatedLogs();
-    });
-  }
-
-  /// Flush any remaining aggregated logs
-  static void _flushAggregatedLogs() {
-    if (_recentLogs.isEmpty) {
-      _aggregationTimer?.cancel();
-      _aggregationTimer = null;
-      return;
-    }
-
-    // Group remaining logs by similarity before flushing
-    final processed = <_LogEntry>{};
-    final remaining = <_LogEntry>[];
-
-    for (final entry in _recentLogs) {
-      if (processed.contains(entry)) continue;
-
-      // Find all similar logs to this one
-      final similarLogs = _recentLogs
-          .where(
-            (log) =>
-                !processed.contains(log) &&
-                log.component == entry.component &&
-                log.level == entry.level &&
-                _isSimilarMessage(log.message, entry.message),
-          )
-          .toList();
-
-      if (similarLogs.length >= 2) {
-        // Try to aggregate this group
-        final allMessages = similarLogs.map((l) => l.message).toList();
-        final baseMessage = _extractBaseMessage(allMessages);
-
-        if (baseMessage != null ||
-            similarLogs
-                    .map((m) => m.message.split('(').first.trim())
-                    .toSet()
-                    .length ==
-                1) {
-          // Can aggregate
-          final simpleBase =
-              baseMessage ??
-              '${similarLogs.first.message.split('(').first.trim()}()';
-          final variableParts = similarLogs
-              .map((log) => _extractVariableParts(log.message, simpleBase))
-              .toList();
-          final group = _AggregatedLogGroup(
-            level: entry.level,
-            component: entry.component,
-            baseMessage: simpleBase,
-            variableParts: variableParts,
-            count: similarLogs.length,
-            firstTimestamp: similarLogs.first.timestamp,
-            lastTimestamp: similarLogs.last.timestamp,
-          );
-          _writeAggregatedLog(group);
-          processed.addAll(similarLogs);
-        } else {
-          // Can't aggregate, add to remaining
-          remaining.addAll(similarLogs);
-          processed.addAll(similarLogs);
-        }
-      } else {
-        // Not enough similar logs, add to remaining
-        remaining.add(entry);
-        processed.add(entry);
-      }
-    }
-
-    // Write any remaining individual logs that couldn't be aggregated
-    for (final entry in remaining) {
-      // Only write to console if it hasn't been logged there already
-      if (!entry.consoleLogged) {
-        final componentStr = entry.component != null
-            ? '[${entry.component}] '
-            : '';
-        final message = '$componentStr${entry.message}';
-        switch (entry.level) {
-          case 'DEBUG':
-            _logger?.debug(message);
-            break;
-          case 'INFO':
-            _logger?.info(message);
-            break;
-          case 'WARNING':
-            _logger?.warning(message);
-            break;
-          default:
-            _logger?.info(message);
-        }
-      }
-      _writeLogEntry(entry);
-    }
-
-    _recentLogs.clear();
-    _aggregationTimer?.cancel();
-    _aggregationTimer = null;
-  }
-
-  /// Rotate log files
-  /// Check and rotate logs on startup if they're too large
-  static Future<void> _checkAndRotateLogsOnStartup() async {
-    try {
-      if (_logFile == null) return;
-
-      if (await _logFile!.exists()) {
-        int size = await _logFile!.length();
-        // Rotate if file is larger than max size (even if just slightly over)
-        if (size > _config!.maxLogFileSize) {
-          // For very large files, rotate multiple times to reduce size
-          int rotationCount = 0;
-          const maxStartupRotations = 20; // Allow more rotations on startup
-
-          while (size > _config!.maxLogFileSize && await _logFile!.exists()) {
-            // Safety: don't rotate more than maxStartupRotations times
-            if (++rotationCount > maxStartupRotations) {
-              // If we've rotated many times, force cleanup and break
-              await _cleanupOldLogs();
-              break;
-            }
-
-            await _rotateLogs();
-            if (await _logFile!.exists()) {
-              size = await _logFile!.length();
-            } else {
-              break;
-            }
-          }
-
-          // Clean up any large rotated files
-          await _cleanupLargeRotatedFiles();
-        }
-      }
-
-      // Also check total log directory size and clean up if needed
-      await _cleanupOldLogs();
-    } catch (e) {
-      _logger?.error(
-        '[LoggingService] Failed to check/rotate logs on startup: $e',
-      );
-    }
-  }
-
-  /// Clean up old log files if total size exceeds limit
-  static Future<void> _cleanupOldLogs() async {
-    try {
-      if (_logFile == null) return;
-
-      final logDir = _logFile!.parent;
-      if (!await logDir.exists()) return;
-
-      // Get all log files
-      final logFiles = <File>[];
-      if (await _logFile!.exists()) {
-        logFiles.add(_logFile!);
-      }
-
-      for (int i = 1; i <= _config!.maxLogFiles; i++) {
-        final rotatedFile = File(path.join(logDir.path, '${_config!.logFileName}.$i'));
-        if (await rotatedFile.exists()) {
-          logFiles.add(rotatedFile);
-        }
-      }
-
-      // Calculate total size
-      int totalSize = 0;
-      for (final file in logFiles) {
-        totalSize += await file.length();
-      }
-
-      // If total size exceeds limit, delete oldest files
-      if (totalSize > _config!.maxTotalLogSize) {
-        // Sort by modification time (oldest first)
-        final filesWithTime = <MapEntry<File, DateTime>>[];
-        for (final file in logFiles) {
-          final stat = await file.stat();
-          filesWithTime.add(MapEntry(file, stat.modified));
-        }
-        filesWithTime.sort((a, b) => a.value.compareTo(b.value));
-
-        // Delete oldest files until we're under the limit
-        for (final entry in filesWithTime) {
-          if (totalSize <= _config!.maxTotalLogSize) break;
-          final fileSize = await entry.key.length();
-          // Use safe delete for cross-platform compatibility
-          final deleted = await _safeDelete(entry.key);
-          if (deleted) {
-            totalSize -= fileSize;
-          }
-        }
-      }
-    } catch (e) {
-      _logger?.error('[LoggingService] Failed to cleanup old logs: $e');
-    }
-  }
-
-  /// Safely rename a file with cross-platform compatibility
-  /// Handles platform differences: Linux/macOS don't overwrite, Windows may have locking issues
-  static Future<bool> _safeRename(File source, File target) async {
-    try {
-      // On all platforms, delete target first to ensure rename works
-      // Linux/macOS: rename() doesn't overwrite existing files
-      // Windows: May have file locking issues, so delete first is safer
-      if (await target.exists()) {
-        try {
-          await target.delete();
-          // Small delay to ensure file system has processed deletion
-          await Future.delayed(const Duration(milliseconds: 10));
-        } catch (e) {
-          // If deletion fails, try rename anyway (might work on some platforms)
-          warning(
-            'Failed to delete target before rename, attempting rename anyway: $e',
-            component: 'LoggingService',
-            error: e,
-          );
-        }
-      }
-
-      // Attempt rename with retry for Windows file locking issues
-      int retries = 3;
-      while (retries > 0) {
-        try {
-          await source.rename(target.path);
-          return true;
-        } catch (e) {
-          retries--;
-          if (retries > 0) {
-            // Wait before retry (Windows file locking)
-            await Future.delayed(Duration(milliseconds: 50 * (4 - retries)));
-          } else {
-            rethrow;
-          }
-        }
-      }
-      return false;
-    } catch (e) {
-      warning(
-        'Failed to rename file from ${source.path} to ${target.path}: $e',
-        component: 'LoggingService',
-        error: e,
-      );
-      return false;
-    }
-  }
-
-  /// Safely delete a file with cross-platform compatibility
-  static Future<bool> _safeDelete(File file) async {
-    try {
-      if (await file.exists()) {
-        await file.delete();
-        return true;
-      }
-      return false;
-    } catch (e) {
-      // Log but don't throw - deletion failures are often non-critical
-      warning(
-        'Failed to delete file ${file.path}: $e',
-        component: 'LoggingService',
-        error: e,
-      );
-      return false;
-    }
-  }
-
-  static Future<void> _rotateLogs() async {
-    try {
-      if (_logFile == null) return;
-
-      final logDir = _logFile!.parent;
-
-      // Rotate existing logs (from oldest to newest)
-      for (int i = _config!.maxLogFiles - 1; i >= 1; i--) {
-        final oldFile = File(path.join(logDir.path, '${_config!.logFileName}.$i'));
-        final newFile = File(path.join(logDir.path, '${_config!.logFileName}.${i + 1}'));
-
-        if (await oldFile.exists()) {
-          if (i + 1 >= _config!.maxLogFiles) {
-            // Delete oldest file (beyond max rotation count)
-            await _safeDelete(oldFile);
-          } else {
-            // Rename to next number
-            await _safeRename(oldFile, newFile);
-          }
-        }
-      }
-
-      // Move current log to .1
-      if (await _logFile!.exists()) {
-        final rotatedFile = File(path.join(logDir.path, '${_config!.logFileName}.1'));
-
-        // Use safe rename which handles all platform differences
-        final success = await _safeRename(_logFile!, rotatedFile);
-
-        if (!success) {
-          throw Exception('Failed to rotate current log file');
-        }
-      }
-
-      // Create new log file reference (file will be created on first write)
-      _logFile = File(path.join(logDir.path, _config!.logFileName));
-    } catch (e, stackTrace) {
-      _logger?.error('[LoggingService] Failed to rotate logs: $e');
-      error(
-        'Failed to rotate logs',
-        component: 'LoggingService',
-        error: e,
-        stackTrace: stackTrace,
-      );
-    }
+    buffer.writeln('=' * 80);
+    buffer.writeln('');
+    _backpressure.enqueue();
+    store.appendCrash(buffer.toString()).whenComplete(_backpressure.dequeue);
   }
 
   static void debug(
@@ -861,55 +375,14 @@ class LoggingService {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    // Skip debug logs in release mode
-    if (kReleaseMode) return;
-
-    // Check log level
-    if (!_shouldLog(LogLevel.debug)) return;
-
-    // Check if this should be aggregated
-    final now = DateTime.now();
-    final entry = _LogEntry(
-      level: 'DEBUG',
+    _log(
+      level: LogLevel.debug,
+      levelName: 'DEBUG',
       message: message,
       component: component,
-      timestamp: now,
       error: error,
       stackTrace: stackTrace,
     );
-
-    if (_aggregationEnabled && error == null && stackTrace == null) {
-      final suppressed = _shouldAggregate(entry);
-      if (suppressed) {
-        // Similar log exists — buffered for aggregation; skip console output.
-        return;
-      }
-      // Unique entry — already buffered for file aggregation.
-      // Log to console now; mark it so the flush won't duplicate the console write.
-      entry.consoleLogged = true;
-      final componentStr = component != null ? '[$component] ' : '';
-      _logger?.debug('$componentStr$message');
-      if (error != null) {
-        _logger?.debug('Error: $error');
-      }
-      return;
-    }
-
-    // Aggregation disabled or has error/stackTrace — log immediately
-    final componentStr = component != null ? '[$component] ' : '';
-    _logger?.debug('$componentStr$message');
-    if (error != null) {
-      _logger?.debug('Error: $error');
-    }
-    _writeToFile('DEBUG', message, component, error, stackTrace);
-  }
-
-  /// Enable or disable log aggregation
-  static void setAggregationEnabled(bool enabled) {
-    _aggregationEnabled = enabled;
-    if (!enabled) {
-      _flushAggregatedLogs();
-    }
   }
 
   static void info(
@@ -918,41 +391,14 @@ class LoggingService {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    // Check log level
-    if (!_shouldLog(LogLevel.info)) return;
-
-    // Check if this should be aggregated
-    final now = DateTime.now();
-    final entry = _LogEntry(
-      level: 'INFO',
+    _log(
+      level: LogLevel.info,
+      levelName: 'INFO',
       message: message,
       component: component,
-      timestamp: now,
       error: error,
       stackTrace: stackTrace,
     );
-
-    if (_aggregationEnabled && error == null && stackTrace == null) {
-      final suppressed = _shouldAggregate(entry);
-      if (suppressed) {
-        return;
-      }
-      entry.consoleLogged = true;
-      final componentStr = component != null ? '[$component] ' : '';
-      _logger?.info('$componentStr$message');
-      if (error != null) {
-        _logger?.info('Error: $error');
-      }
-      return;
-    }
-
-    // Aggregation disabled or has error/stackTrace — log immediately
-    final componentStr = component != null ? '[$component] ' : '';
-    _logger?.info('$componentStr$message');
-    if (error != null) {
-      _logger?.info('Error: $error');
-    }
-    _writeToFile('INFO', message, component, error, stackTrace);
   }
 
   static void warning(
@@ -961,41 +407,14 @@ class LoggingService {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    // Check log level
-    if (!_shouldLog(LogLevel.warning)) return;
-
-    // Check if this should be aggregated
-    final now = DateTime.now();
-    final entry = _LogEntry(
-      level: 'WARNING',
+    _log(
+      level: LogLevel.warning,
+      levelName: 'WARNING',
       message: message,
       component: component,
-      timestamp: now,
       error: error,
       stackTrace: stackTrace,
     );
-
-    if (_aggregationEnabled && error == null && stackTrace == null) {
-      final suppressed = _shouldAggregate(entry);
-      if (suppressed) {
-        return;
-      }
-      entry.consoleLogged = true;
-      final componentStr = component != null ? '[$component] ' : '';
-      _logger?.warning('$componentStr$message');
-      if (error != null) {
-        _logger?.warning('Error: $error');
-      }
-      return;
-    }
-
-    // Aggregation disabled or has error/stackTrace — log immediately
-    final componentStr = component != null ? '[$component] ' : '';
-    _logger?.warning('$componentStr$message');
-    if (error != null) {
-      _logger?.warning('Error: $error');
-    }
-    _writeToFile('WARNING', message, component, error, stackTrace);
   }
 
   static void error(
@@ -1004,16 +423,15 @@ class LoggingService {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    // Check log level
-    if (!_shouldLog(LogLevel.error)) return;
-
-    // Errors are never aggregated - always log immediately
-    final componentStr = component != null ? '[$component] ' : '';
-    _logger?.error('$componentStr$message');
-    if (error != null) {
-      _logger?.error('Error: $error');
-    }
-    _writeToFile('ERROR', message, component, error, stackTrace);
+    _log(
+      level: LogLevel.error,
+      levelName: 'ERROR',
+      message: message,
+      component: component,
+      error: error,
+      stackTrace: stackTrace,
+      allowAggregate: false,
+    );
   }
 
   static void severe(
@@ -1022,549 +440,254 @@ class LoggingService {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    // Check log level (severe errors are always logged, but we check anyway for consistency)
-    if (!_shouldLog(LogLevel.severe)) return;
-
-    // Severe errors are never aggregated - always log immediately
-    final componentStr = component != null ? '[$component] ' : '';
-    _logger?.error('$componentStr$message');
-    if (error != null) {
-      _logger?.error('Error: $error');
-    }
-
-    // Write to crash log file
-    _writeToCrashFile(message, error, stackTrace);
-    _writeToFile('SEVERE', message, component, error, stackTrace);
-
-    // Update last crash info
-    _lastCrashTime = DateTime.now();
-    _lastCrashSummary = message.length > 100
-        ? '${message.substring(0, 100)}...'
-        : message;
+    _log(
+      level: LogLevel.severe,
+      levelName: 'SEVERE',
+      message: message,
+      component: component,
+      error: error,
+      stackTrace: stackTrace,
+      allowAggregate: false,
+      writeCrash: true,
+    );
   }
 
-  /// Write to crash log file
-  static Future<void> _writeToCrashFile(
-    String message,
-    Object? error,
-    StackTrace? stackTrace,
-  ) async {
-    if (!_initialized || _config == null) {
-      return; // Cannot write if not initialized
-    }
-
-    if (_crashLogFile == null) return;
-
+  static Future<void> _loadLastCrashInfo() async {
     try {
-      final timestamp = DateTime.now().toIso8601String();
-      final buffer = StringBuffer();
-      buffer.writeln('=' * 80);
-      buffer.writeln('CRASH [$timestamp]');
-      buffer.writeln('Message: $message');
-
-      if (error != null) {
-        buffer.writeln('Error: $error');
+      final content = await _store?.readCrashFull();
+      if (content == null || content.isEmpty) return;
+      final lines = content.split('\n');
+      final crashRe = RegExp(r'CRASH \[([^\]]+)\]');
+      for (var i = lines.length - 1; i >= 0; i--) {
+        final match = crashRe.firstMatch(lines[i]);
+        if (match != null) {
+          _lastCrashTime = DateTime.tryParse(match.group(1)!);
+          final summaryLine = (i + 1 < lines.length) ? lines[i + 1] : lines[i];
+          _lastCrashSummary = summaryLine.length > 100
+              ? '${summaryLine.substring(0, 100)}...'
+              : summaryLine;
+          break;
+        }
       }
-
-      if (stackTrace != null) {
-        buffer.writeln('StackTrace:');
-        buffer.writeln(stackTrace);
-      }
-      buffer.writeln('=' * 80);
-      buffer.writeln('');
-
-      await _crashLogFile!.writeAsString(
-        buffer.toString(),
-        mode: FileMode.append,
-        flush: true,
-      );
-    } catch (e) {
-      _logger?.error('[LoggingService] Failed to write to crash log file: $e');
-    }
+    } catch (_) {}
   }
 
-  /// Get log file path
-  static Future<String?> getLogFilePath() async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-    return _logFile?.path;
+  /// Flush aggregation buffer and pending file writes.
+  static Future<void> flush() async {
+    _aggregator?.flush();
+    await _store?.flush();
   }
 
-  /// Get crash log file path
-  static Future<String?> getCrashLogFilePath() async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-    return _crashLogFile?.path;
+  /// Dispose timers, drain queue, tear down store. Allows re-[init].
+  static Future<void> dispose() async {
+    try {
+      _aggregator?.flush();
+      await _store?.flush();
+      await _store?.dispose();
+    } catch (_) {}
+    _aggregator?.dispose();
+    _aggregator = null;
+    _store = null;
+    _config = null;
+    _console = null;
+    _initialized = false;
+    _lastCrashTime = null;
+    _lastCrashSummary = null;
+    _session.clear();
+    _masker.clear();
+    _ring.clear();
+    _backpressure.reset();
+    _disableFileLogging = false;
   }
 
-  /// Get log file size in bytes
-  static Future<int> getLogFileSize() async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-    if (_logFile == null || !await _logFile!.exists()) {
-      return 0;
-    }
-    return await _logFile!.length();
-  }
-
-  /// Get crash log file size in bytes
-  static Future<int> getCrashLogFileSize() async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-    if (_crashLogFile == null || !await _crashLogFile!.exists()) {
-      return 0;
-    }
-    return await _crashLogFile!.length();
-  }
-
-  /// Get last crash time
   static DateTime? getLastCrashTime() => _lastCrashTime;
 
-  /// Get last crash summary
   static String? getLastCrashSummary() => _lastCrashSummary;
 
-  /// Read last N bytes from a file efficiently
-  static Future<String> _readLastBytes(File file, int bytesToRead) async {
-    try {
-      final fileSize = await file.length();
-      if (fileSize == 0) return '';
+  static Future<String?> getLogFilePath() async => _store?.getLogFilePath();
 
-      final startPos = fileSize > bytesToRead ? fileSize - bytesToRead : 0;
-      final randomAccessFile = await file.open();
-      try {
-        await randomAccessFile.setPosition(startPos);
-        final bytes = await randomAccessFile.read(fileSize - startPos);
-        return utf8.decode(bytes, allowMalformed: true);
-      } finally {
-        await randomAccessFile.close();
-      }
-    } catch (e) {
-      return '';
-    }
-  }
+  static Future<String?> getCrashLogFilePath() async =>
+      _store?.getCrashLogFilePath();
 
-  /// Get log content (last N lines for performance)
-  /// Returns combined main log and crash log
+  static Future<int> getLogFileSize() async =>
+      await _store?.getLogFileSize() ?? 0;
+
+  static Future<int> getCrashLogFileSize() async =>
+      await _store?.getCrashLogFileSize() ?? 0;
+
+  /// Combined main + crash content (flushes first). Falls back to ring buffer.
   static Future<String> getLogContent({int maxLines = 1000}) async {
-    try {
-      if (!_initialized || _config == null) {
-        throw StateError('LoggingService not initialized. Call init() first.');
-      }
-
-      final buffer = StringBuffer();
-      bool hasContent = false;
-
-      // Read main log
-      if (_logFile != null) {
-        try {
-          final exists = await _logFile!.exists();
-          if (exists) {
-            final fileSize = await _logFile!.length();
-            if (fileSize > 0) {
-              String content;
-
-              if (fileSize < 10 * 1024 * 1024) {
-                // Small file: read entire file
-                content = await _logFile!.readAsString();
-              } else {
-                // Large file: read only last 5MB (enough for ~1000 lines)
-                const maxBytesToRead = 5 * 1024 * 1024; // 5MB
-                content = await _readLastBytes(_logFile!, maxBytesToRead);
-              }
-
-              if (content.trim().isNotEmpty) {
-                final lines = content
-                    .split('\n')
-                    .where((line) => line.trim().isNotEmpty)
-                    .toList();
-                if (lines.isNotEmpty) {
-                  final startLine = lines.length > maxLines
-                      ? lines.length - maxLines
-                      : 0;
-                  final logLines = lines.sublist(startLine);
-
-                  if (startLine > 0 || fileSize >= 10 * 1024 * 1024) {
-                    buffer.writeln(
-                      '... (showing last $maxLines lines, file size: ${(fileSize / (1024 * 1024)).toStringAsFixed(2)} MB) ...',
-                    );
-                  }
-                  buffer.writeln('=== MAIN LOG ===');
-                  buffer.writeln(logLines.join('\n'));
-                  buffer.writeln('');
-                  hasContent = true;
-                }
-              }
-            }
-          }
-        } catch (e) {
-          buffer.writeln('=== MAIN LOG ===');
-          buffer.writeln('Error reading log file: $e');
-          buffer.writeln('');
-        }
-      } else {
-        buffer.writeln('=== MAIN LOG ===');
-        if (kIsWeb) {
-          buffer.writeln(
-            'On web, logs are displayed in the browser console.\n'
-            'Open DevTools (F12) → Console to view them.',
-          );
-        } else {
-          buffer.writeln('(No log file found)');
-        }
-        buffer.writeln('');
-      }
-
-      if (!hasContent && _logFile != null) {
-        buffer.writeln('=== MAIN LOG ===');
-        buffer.writeln('(No log entries found)');
-        buffer.writeln('');
-      }
-
-      // Read crash log
-      if (_crashLogFile != null) {
-        try {
-          final exists = await _crashLogFile!.exists();
-          if (exists) {
-            final fileSize = await _crashLogFile!.length();
-            if (fileSize > 0) {
-              String content;
-              if (fileSize < 1024 * 1024) {
-                // Small file: read entire file
-                content = await _crashLogFile!.readAsString();
-              } else {
-                // Large file: read only last 1MB
-                content = await _readLastBytes(_crashLogFile!, 1024 * 1024);
-              }
-
-              if (content.trim().isNotEmpty) {
-                buffer.writeln('=== CRASH LOG ===');
-                if (fileSize >= 1024 * 1024) {
-                  buffer.writeln(
-                    '... (showing last portion, file size: ${(fileSize / (1024 * 1024)).toStringAsFixed(2)} MB) ...',
-                  );
-                }
-                buffer.writeln(content);
-                buffer.writeln('');
-                hasContent = true;
-              }
-            }
-          }
-        } catch (e) {
-          // Silently skip crash log errors
-        }
-      }
-
-      final result = buffer.toString();
-      return result.trim().isEmpty ? 'No logs available.' : result;
-    } catch (e) {
-      return 'Error reading logs: $e';
-    }
-  }
-
-  /// Export logs to a file for download
-  static Future<String?> exportLogs() async {
     if (!_initialized || _config == null) {
       throw StateError('LoggingService not initialized. Call init() first.');
     }
+    await flush();
 
-    try {
-      final directory = await getApplicationDocumentsDirectory();
-      final exportDir = Directory(path.join(directory.path, 'exports'));
-      if (!await exportDir.exists()) {
-        await exportDir.create(recursive: true);
-      }
+    final buffer = StringBuffer();
+    final store = _store;
 
-      final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-      final exportFile = File(
-        path.join(exportDir.path, '${_config!.appName}_logs_$timestamp.txt'),
-      );
-
-      final buffer = StringBuffer();
-      buffer.writeln('${_config!.appName} Logs Export');
-      buffer.writeln('Generated: ${DateTime.now().toIso8601String()}');
-      buffer.writeln('=' * 80);
-      buffer.writeln('');
-
-      // Write main log
-      if (_logFile != null && await _logFile!.exists()) {
-        buffer.writeln('=== MAIN LOG ===');
-        buffer.writeln(await _logFile!.readAsString());
-        buffer.writeln('');
-      }
-
-      // Write crash log
-      if (_crashLogFile != null && await _crashLogFile!.exists()) {
-        buffer.writeln('=== CRASH LOG ===');
-        buffer.writeln(await _crashLogFile!.readAsString());
-        buffer.writeln('');
-      }
-
-      // Write rotated logs
-      final logDir = _logFile?.parent;
-      if (logDir != null) {
-        for (int i = 1; i <= _config!.maxLogFiles; i++) {
-          final rotatedFile = File(path.join(logDir.path, '${_config!.logFileName}.$i'));
-          if (await rotatedFile.exists()) {
-            buffer.writeln('=== ROTATED LOG $i ===');
-            buffer.writeln(await rotatedFile.readAsString());
-            buffer.writeln('');
-          }
+    if (kIsWeb || store is MemoryLogFileStore) {
+      final dump = _ring.dump(maxLines: maxLines);
+      buffer.writeln('=== MAIN LOG ===');
+      if (dump.isEmpty) {
+        buffer.writeln('(No log entries in memory buffer)');
+        if (kIsWeb) {
+          buffer.writeln(
+            'Also check the browser console (DevTools → Console).',
+          );
         }
+      } else {
+        buffer.writeln(dump);
       }
+      buffer.writeln('');
+      final crash = await store?.readCrashTail() ?? '';
+      if (crash.trim().isNotEmpty) {
+        buffer.writeln('=== CRASH LOG ===');
+        buffer.writeln(crash);
+      }
+      return buffer.toString();
+    }
 
-      await exportFile.writeAsString(buffer.toString());
-      return exportFile.path;
-    } catch (e, stackTrace) {
-      error(
-        'Failed to export logs',
-        component: 'LoggingService',
-        error: e,
-        stackTrace: stackTrace,
+    final main = await store!.readTail();
+    final lines = main
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
+    buffer.writeln('=== MAIN LOG ===');
+    if (lines.isEmpty) {
+      buffer.writeln('(No log entries found)');
+    } else {
+      final start = lines.length > maxLines ? lines.length - maxLines : 0;
+      if (start > 0) {
+        buffer.writeln('... (showing last $maxLines lines) ...');
+      }
+      buffer.writeln(lines.sublist(start).join('\n'));
+    }
+    buffer.writeln('');
+
+    final crash = await store.readCrashTail();
+    if (crash.trim().isNotEmpty) {
+      buffer.writeln('=== CRASH LOG ===');
+      buffer.writeln(crash);
+    }
+    return buffer.toString();
+  }
+
+  static Future<String?> exportLogs() async {
+    if (!_initialized || _config == null) return null;
+    await flush();
+    try {
+      final exportDir = await _resolveExportDir();
+      return _store?.exportText(
+        appName: _config!.appName,
+        exportDir: exportDir,
       );
+    } catch (e) {
+      _console?.error('[LoggingService] exportLogs failed: $e');
       return null;
     }
   }
 
-  /// Rotate and cleanup logs manually (can be called from settings)
+  /// Export logs as a zip archive. Call [flush] is done internally.
+  static Future<String?> exportLogsZip({
+    ExportType type = ExportType.all,
+  }) async {
+    if (!_initialized || _config == null) return null;
+    await flush();
+    try {
+      final exportDir = await _resolveExportDir();
+      return _store?.exportZip(
+        appName: _config!.appName,
+        exportDir: exportDir,
+        type: type,
+      );
+    } catch (e) {
+      _console?.error('[LoggingService] exportLogsZip failed: $e');
+      return null;
+    }
+  }
+
+  /// Search on-disk (or memory) logs for keywords.
+  static Future<List<String>> searchLogs({
+    required List<String> keywords,
+    bool matchAll = false,
+    int maxLines = 2000,
+  }) async {
+    if (!_initialized) return const [];
+    await flush();
+    return await _store?.search(
+          keywords: keywords,
+          matchAll: matchAll,
+          maxLines: maxLines,
+        ) ??
+        const [];
+  }
+
   static Future<bool> rotateAndCleanupLogs() async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-
     try {
-      info('Starting log rotation and cleanup', component: 'LoggingService');
-
-      // First, delete all large rotated files immediately
-      await _deleteLargeRotatedFiles();
-
-      // Force rotation if current file is too large
-      if (_logFile != null && await _logFile!.exists()) {
-        int size = await _logFile!.length();
-        info(
-          'Current log file size: ${(size / (1024 * 1024)).toStringAsFixed(2)} MB',
-          component: 'LoggingService',
-        );
-
-        int rotationCount = 0;
-        const maxRotations = 50; // Allow many rotations for very large files
-
-        // Rotate until current file is small
-        while (size > _config!.maxLogFileSize && await _logFile!.exists()) {
-          if (++rotationCount > maxRotations) {
-            // If we've rotated many times, delete the large rotated file and break
-            info(
-              'Reached max rotations ($maxRotations), cleaning up',
-              component: 'LoggingService',
-            );
-            await _deleteLargeRotatedFiles();
-            break;
-          }
-
-          info(
-            'Rotating log file (rotation $rotationCount)',
-            component: 'LoggingService',
-          );
-          await _rotateLogs();
-
-          // After rotation, delete any large rotated files that were just created
-          await _deleteLargeRotatedFiles();
-
-          // Check new file size (should be small after rotation)
-          if (await _logFile!.exists()) {
-            size = await _logFile!.length();
-            info(
-              'After rotation, new file size: ${(size / (1024 * 1024)).toStringAsFixed(2)} MB',
-              component: 'LoggingService',
-            );
-          } else {
-            break;
-          }
-        }
-      }
-
-      // Cleanup old logs to ensure total size is under limit
-      await _cleanupOldLogs();
-
-      // Final cleanup of any remaining large files
-      await _deleteLargeRotatedFiles();
-
-      info('Log rotation and cleanup completed', component: 'LoggingService');
+      await _store?.rotateIfNeeded();
       return true;
-    } catch (e, stackTrace) {
-      error(
-        'Failed to rotate and cleanup logs',
-        component: 'LoggingService',
-        error: e,
-        stackTrace: stackTrace,
-      );
+    } catch (_) {
       return false;
     }
   }
 
-  /// Delete rotated log files that are too large (more aggressive than _cleanupLargeRotatedFiles)
-  static Future<void> _deleteLargeRotatedFiles() async {
-    try {
-      if (_logFile == null) return;
-
-      final logDir = _logFile!.parent;
-      if (!await logDir.exists()) return;
-
-      // Delete ALL rotated files that are larger than max size
-      for (int i = 1; i <= _config!.maxLogFiles; i++) {
-        final rotatedFile = File(path.join(logDir.path, '${_config!.logFileName}.$i'));
-        if (await rotatedFile.exists()) {
-          try {
-            final size = await rotatedFile.length();
-            // Delete any rotated file larger than max size
-            if (size > _config!.maxLogFileSize) {
-              info(
-                'Deleting large rotated file: ${_config!.logFileName}.$i (${(size / (1024 * 1024)).toStringAsFixed(2)} MB)',
-                component: 'LoggingService',
-              );
-              // Use safe delete for cross-platform compatibility
-              await _safeDelete(rotatedFile);
-            }
-          } catch (e) {
-            // Log deletion errors for debugging on Linux
-            warning(
-              'Failed to delete large rotated file ${_config!.logFileName}.$i: $e',
-              component: 'LoggingService',
-              error: e,
-            );
-          }
-        }
-      }
-    } catch (e) {
-      warning(
-        'Error in _deleteLargeRotatedFiles: $e',
-        component: 'LoggingService',
-        error: e,
-      );
-    }
-  }
-
-  /// Clean up rotated log files that are too large
-  static Future<void> _cleanupLargeRotatedFiles() async {
-    try {
-      if (_logFile == null) return;
-
-      final logDir = _logFile!.parent;
-      if (!await logDir.exists()) return;
-
-      // Check all rotated files and delete ones that are too large
-      for (int i = 1; i <= _config!.maxLogFiles; i++) {
-        final rotatedFile = File(path.join(logDir.path, '${_config!.logFileName}.$i'));
-        if (await rotatedFile.exists()) {
-          final size = await rotatedFile.length();
-          // Delete rotated files larger than max size (they shouldn't exist, but clean up if they do)
-          // Use a more lenient threshold for cleanup (2x max) to avoid deleting files that are just slightly over
-          if (size > _config!.maxLogFileSize * 2) {
-            // Use safe delete for cross-platform compatibility
-            await _safeDelete(rotatedFile);
-          }
-        }
-      }
-    } catch (e) {
-      // Ignore errors
-    }
-  }
-
-  /// Clear all log files
   static Future<bool> clearLogs() async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
-    }
-
-    // On web (console-only), nothing to clear
-    if (_logFile == null) return true;
-
     try {
-      // Clear main log
-      if (_logFile != null && await _logFile!.exists()) {
-        await _logFile!.writeAsString('');
-      }
-
-      // Clear crash log
-      if (_crashLogFile != null && await _crashLogFile!.exists()) {
-        await _crashLogFile!.writeAsString('');
-      }
-
-      // Clear rotated logs
-      final logDir = _logFile?.parent;
-      if (logDir != null) {
-        for (int i = 1; i <= _config!.maxLogFiles; i++) {
-          final rotatedFile = File(path.join(logDir.path, '${_config!.logFileName}.$i'));
-          if (await rotatedFile.exists()) {
-            await rotatedFile.delete();
-          }
-        }
-      }
-
-      _lastCrashTime = null;
-      _lastCrashSummary = null;
-
-      info('Logs cleared', component: 'LoggingService');
+      await flush();
+      await _store?.clear();
+      _ring.clear();
       return true;
-    } catch (e, stackTrace) {
-      error(
-        'Failed to clear logs',
-        component: 'LoggingService',
-        error: e,
-        stackTrace: stackTrace,
-      );
+    } catch (_) {
       return false;
     }
   }
 
-  /// Format logs for inclusion in bug reports or issue bodies.
+  /// Delete rotated files older than [age].
+  static Future<int> clearLogsBefore(Duration age) async {
+    await flush();
+    return await _store?.clearLogsBefore(age) ?? 0;
+  }
+
+  /// Format a GitHub issue body with recent (masked) logs.
   static Future<String> formatLogsForGitHub(String userDescription) async {
-    if (!_initialized || _config == null) {
-      throw StateError('LoggingService not initialized. Call init() first.');
+    final buffer = StringBuffer()
+      ..writeln(userDescription)
+      ..writeln('')
+      ..writeln('---')
+      ..writeln('');
+
+    if (!_initialized) {
+      buffer.writeln('_LoggingService not initialized_');
+      return buffer.toString();
     }
 
-    final buffer = StringBuffer();
-    buffer.writeln(userDescription);
-    buffer.writeln('');
-    buffer.writeln('---');
-    buffer.writeln('');
+    await flush();
 
-    // On web (console-only), no file logs to include
-    if (_logFile == null) {
-      buffer.writeln('### Logs (web)');
-      buffer.writeln('Logs are in the browser console. Open DevTools (F12) → Console.');
+    if (kIsWeb) {
+      buffer.writeln('### Logs (web / memory)');
+      buffer.writeln('```');
+      final dump = _ring.dump(maxLines: 500);
+      buffer.writeln(dump.isEmpty ? '(empty)' : dump);
+      buffer.writeln('```');
       buffer.writeln('');
       return buffer.toString();
     }
 
-    // Add main log (last 5000 lines)
-    if (await _logFile!.exists()) {
-      final logContent = await _logFile!.readAsString();
-      final lines = logContent.split('\n');
-      final recentLines = lines.length > 5000
-          ? lines.sublist(lines.length - 5000)
-          : lines;
-      buffer.writeln('### Main Log (last ${recentLines.length} lines)');
-      buffer.writeln('```');
-      buffer.writeln(recentLines.join('\n'));
-      buffer.writeln('```');
-      buffer.writeln('');
-    }
+    final content = await getLogContent(maxLines: 500);
+    final lines = content.split('\n');
+    buffer.writeln('### Main Log (last ${lines.length} lines)');
+    buffer.writeln('```');
+    buffer.writeln(content);
+    buffer.writeln('```');
+    buffer.writeln('');
 
-    // Add crash log
-    if (_crashLogFile != null && await _crashLogFile!.exists()) {
-      final crashContent = await _crashLogFile!.readAsString();
-      if (crashContent.isNotEmpty) {
-        buffer.writeln('### Crash Log');
-        buffer.writeln('```');
-        buffer.writeln(crashContent);
-        buffer.writeln('```');
-      }
+    final crash = await _store?.readCrashTail();
+    if (crash != null && crash.trim().isNotEmpty) {
+      buffer.writeln('### Crash Log');
+      buffer.writeln('```');
+      buffer.writeln(crash);
+      buffer.writeln('```');
     }
-
     return buffer.toString();
   }
 }

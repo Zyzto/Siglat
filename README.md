@@ -1,215 +1,372 @@
-# Flutter Logging Service
+<p align="center">
+  <img src="assets/siglat-logo.svg" alt="سجلات — siglat" width="240" />
+</p>
 
-A comprehensive logging service for Flutter apps with file persistence, log aggregation, and crash tracking.
+<h1 align="center">سجلات · siglat</h1>
 
-## Features
+<p align="center">
+  <strong>flutter_logging_service</strong><br/>
+  Production-minded logging for Flutter — persistent files, crash capture,<br/>
+  sessions, masking, live streaming, and an in-app viewer.
+</p>
 
-- **File Logging**: Persistent logs written to files with automatic rotation
-- **Crash Logging**: Separate crash log file for severe errors
-- **Log Aggregation**: Similar log messages are aggregated to reduce noise
-- **Log Rotation**: Automatic log file rotation when size limits are reached
-- **Log Levels**: DEBUG, INFO, WARNING, ERROR, SEVERE
-- **Component Detection**: Automatic component name detection from stack traces
-- **Cross-Platform**: Works on Android, iOS, Linux, macOS, Windows, and Web
+<p align="center">
+  <a href="https://github.com/Zyzto/siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2Fsiglat-8B6914?style=flat-square" /></a>
+  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-C0C0C0?style=flat-square" />
+  <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
+  <img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" />
+</p>
 
-## Installation
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features-at-a-glance">Features</a> ·
+  <a href="#configuration">Config</a> ·
+  <a href="#example">Example</a>
+</p>
 
-Add to your `pubspec.yaml`:
+<p align="center">
+  <em>سجلات</em> (<em>sijillāt</em>) is Arabic for <strong>records</strong> / <strong>registers</strong> / <strong>logs</strong> —<br/>
+  the plural of <em>سجل</em> (<em>sijill</em>), a written register. The name <strong>siglat</strong> comes from it.
+</p>
+
+---
+
+## Why
+
+Most Flutter apps start with `print` / `debugPrint`, then need:
+
+- logs that survive process death
+- a separate crash trail
+- PII redaction before anything leaves the device
+- a way to view / export / attach logs to a bug report
+
+**siglat** covers that path without pulling in a separate console package. Console output is built in (ANSI-colored); remote sinks are left to your app. File I/O runs off the UI isolate.
+
+Package name on disk: `flutter_logging_service` · Repo: [Zyzto/siglat](https://github.com/Zyzto/siglat)
+
+---
+
+## Features at a glance
+
+| Area | What you get |
+|------|----------------|
+| **Files** | Rotating main log + dedicated crash file, size + age retention |
+| **Console** | Internal ANSI printer; muted in release by default |
+| **APIs** | `Log`, `Loggable` mixin, or `LoggingService` directly |
+| **Sessions** | `sid=` on file lines without breaking `[LEVEL]` markers |
+| **Privacy** | Opt-in default masks + custom `MaskingRule`s |
+| **Live** | `LoggingService.stream`, ring buffer, `LogViewer` widget |
+| **Export** | Text dump, zip, keyword search, GitHub issue body helper |
+| **Perf** | Optional isolate writer, write queue, backpressure |
+
+**Platforms:** Android, iOS, Linux, macOS, Windows (full). Web: console + memory buffer (no file isolate).
+
+---
+
+## Install
 
 ```yaml
 dependencies:
   flutter_logging_service:
     git:
       url: https://github.com/Zyzto/siglat.git
-      ref: main
-    # Or from pub.dev when published:
-    # flutter_logging_service: ^1.0.0
+      ref: main   # prefer a tag (e.g. v0.2.0) once published
 ```
-
-## Quick Start
-
-### 1. Initialize in main.dart
 
 ```dart
 import 'package:flutter_logging_service/flutter_logging_service.dart';
+```
 
+---
+
+## Quick start
+
+```dart
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  // Initialize logging service FIRST (before any other services)
-  await LoggingService.init(LoggingConfig(
-    appName: 'MyApp',
-    logFileName: 'myapp.log',
-    crashLogFileName: 'myapp_crashes.log',
-  ));
-  
-  runApp(MyApp());
+
+  await LoggingService.init(
+    LoggingConfig(
+      appName: 'MyApp',
+      enableDefaultMasking: true,
+      sessionStartExtra: '1.2.3',
+    ),
+  );
+
+  runApp(const MyApp());
 }
 ```
 
-### 2. Use Log Helper (Recommended)
+```dart
+Log.info('User signed in');
+Log.warning('Slow network', error: e, stackTrace: st);
+Log.severe('Uncaught failure', error: e, stackTrace: st);
+
+await LoggingService.exportLogsZip();
+```
+
+Initialize **before** other services that log.
+
+---
+
+## Ways to log
+
+### `Log` — static helper
+
+Auto-detects `*Service` / `*Dao` / `*Repository` from the stack in **debug/profile**. In **release**, stack parsing is skipped (no component); use `Loggable` if you need a name.
 
 ```dart
-import 'package:flutter_logging_service/flutter_logging_service.dart';
+Log.debug('cache miss');
+Log.info('synced 12 rows');
+Log.error('upload failed', error: e, stackTrace: st);
+```
 
-class MyService {
-  void doSomething() {
-    Log.info('Doing something important');
-    Log.debug('Debug information');
-    Log.warning('This is a warning');
-    Log.error('An error occurred', error: exception, stackTrace: stackTrace);
-    Log.severe('Critical error!', error: exception, stackTrace: stackTrace);
+### `Loggable` — mixin
+
+Component name from `runtimeType` (cheap in release).
+
+```dart
+class ExpenseRepository with Loggable {
+  Future<void> save() async {
+    logInfo('saving expense');
+    try {
+      // …
+    } catch (e, st) {
+      logError('save failed', error: e, stackTrace: st);
+    }
   }
 }
 ```
 
-### 3. Use Loggable Mixin
+### `LoggingService` — explicit component
 
 ```dart
-import 'package:flutter_logging_service/flutter_logging_service.dart';
-
-class MyRepository with Loggable {
-  void fetchData() {
-    logInfo('Fetching data');
-    logDebug('Debug details');
-    logError('Failed to fetch', error: e, stackTrace: stackTrace);
-  }
-}
+LoggingService.info('route restored', component: 'Nav');
+LoggingService.severe(
+  'Flutter framework error',
+  component: 'CrashHandler',
+  error: details.exception,
+  stackTrace: details.stack,
+);
 ```
+
+### Levels
+
+| Level | Typical use | Notes |
+|-------|-------------|--------|
+| `DEBUG` | Dev noise | Skipped entirely in release |
+| `INFO` | Normal events | Default min level in release |
+| `WARNING` | Recoverable issues | |
+| `ERROR` | Handled failures | Never aggregated |
+| `SEVERE` | Crashes / fatal | Also written to the crash file |
+
+---
 
 ## Configuration
 
-### LoggingConfig Options
+Only `appName` is required. Sensible defaults cover most apps.
 
 ```dart
-LoggingConfig(
-  appName: 'MyApp',                    // Required: App name for logger
-  logFileName: 'myapp.log',            // Optional: Defaults to '$appName.log'
-  crashLogFileName: 'myapp_crashes.log', // Optional: Defaults to '${appName}_crashes.log'
-  logDirectory: '/custom/path',        // Optional: Custom log directory
-  maxLogFileSize: 5 * 1024 * 1024,    // Optional: Default 5MB
-  maxLogFiles: 5,                      // Optional: Default 5 rotated files
-  maxTotalLogSize: 50 * 1024 * 1024,  // Optional: Default 50MB total
-  enableAggregation: true,             // Optional: Default true
-  aggregationTimeout: Duration(milliseconds: 100), // Optional: Default 100ms
-)
+await LoggingService.init(
+  LoggingConfig(
+    appName: 'MyApp',
+    // Files
+    logFileName: 'myapp.log',
+    crashLogFileName: 'myapp_crashes.log',
+    logDirectory: null,                    // → documents/logs
+    maxLogFileSize: 5 * 1024 * 1024,
+    maxLogFiles: 5,
+    maxTotalLogSize: 50 * 1024 * 1024,
+    logsRetention: const Duration(days: 14),
+    // Behavior
+    enableAggregation: true,
+    aggregationTimeout: const Duration(milliseconds: 100),
+    minLogLevel: null,                     // DEBUG in debug, INFO in release
+    bufferLimit: 2000,
+    startNewSession: true,
+    sessionStartExtra: '1.2.3',
+    enableDefaultMasking: false,
+    // Console
+    enableConsole: true,
+    enableConsoleInRelease: false,
+    // Perf (IO platforms)
+    useIsolateWriter: true,
+    writeQueueCapacity: 500,
+    perLevelQuotas: null,
+    quotaWindow: const Duration(seconds: 60),
+  ),
+);
 ```
 
-## API Reference
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `enableConsole` | `true` | ANSI console output |
+| `enableConsoleInRelease` | `false` | Allow console in release (**info+** only; debug stays skipped) |
+| `useIsolateWriter` | `true` | File append/rotate/zip on a dedicated isolate |
+| `enableDefaultMasking` | `false` | Built-in email / bearer / JWT / password / api-key patterns |
+| `startNewSession` | `true` | New `sid` on each `init` |
 
-### LoggingService
+---
 
-#### Static Methods
+## Sessions
 
-- `init(LoggingConfig config)` - Initialize the logging service (must be called first)
-- `disableFileLogging()` - Disable file logging (useful for tests)
-- `debug(String message, {String? component, Object? error, StackTrace? stackTrace})`
-- `info(String message, {String? component, Object? error, StackTrace? stackTrace})`
-- `warning(String message, {String? component, Object? error, StackTrace? stackTrace})`
-- `error(String message, {String? component, Object? error, StackTrace? stackTrace})`
-- `severe(String message, {String? component, Object? error, StackTrace? stackTrace})`
-- `getLogFilePath()` - Get path to main log file
-- `getCrashLogFilePath()` - Get path to crash log file
-- `getLogContent({int maxLines = 1000})` - Get log content as string
-- `exportLogs()` - Export all logs to a file
-- `clearLogs()` - Clear all log files
-- `rotateAndCleanupLogs()` - Manually rotate and cleanup logs
-- `formatLogsForGitHub(String description)` - Format logs for inclusion in bug reports
-
-### Log Helper
-
-The `Log` class provides convenient static methods with automatic component detection.
-Component names are inferred from the call stack by matching `*Service`, `*Dao`, and `*Repository` patterns.
-
-> **Performance note:** Stack trace parsing is skipped in release mode. Use the
-> `Loggable` mixin when you need component names in release builds.
-
-- `Log.debug(String message, {Object? error, StackTrace? stackTrace})`
-- `Log.info(String message, {Object? error, StackTrace? stackTrace})`
-- `Log.warning(String message, {Object? error, StackTrace? stackTrace})`
-- `Log.error(String message, {Object? error, StackTrace? stackTrace})`
-- `Log.severe(String message, {Object? error, StackTrace? stackTrace})`
-
-### Loggable Mixin
-
-Classes using the `Loggable` mixin get automatic component name detection:
-
-- `logDebug(String message, {Object? error, StackTrace? stackTrace})`
-- `logInfo(String message, {Object? error, StackTrace? stackTrace})`
-- `logWarning(String message, {Object? error, StackTrace? stackTrace})`
-- `logError(String message, {Object? error, StackTrace? stackTrace})`
-- `logSevere(String message, {Object? error, StackTrace? stackTrace})`
-
-## Log Levels
-
-- **DEBUG**: Development debugging (only in debug mode)
-- **INFO**: Important information
-- **WARNING**: Warnings that don't break functionality
-- **ERROR**: Errors that are handled gracefully
-- **SEVERE**: Critical errors/crashes
-
-## Log Aggregation
-
-Similar log messages are automatically aggregated to reduce file noise. For example:
-
-```
-[INFO] [AGGREGATED] fetchData() called 10 times (params: id=1, id=2, id=3 ... and 7 more)
+```dart
+final sid = LoggingService.startSession(extra: 'resumed');
+// LoggingService.sessionId
 ```
 
-Unique messages are always logged to the console immediately — only repeated
-messages with the same method pattern are buffered for aggregation. The
-aggregation buffer is capped at 100 entries and auto-flushes after the
-configured `aggregationTimeout` (default 100 ms).
+File lines keep a stable shape for UI colorizers:
 
-## Example App
-
-A complete example app is included in the `example/` directory. Run it with:
-
-```bash
-cd example
-flutter run
+```text
+[2026-08-06T12:00:00.000Z] [INFO] [MyService] hello sid=s1_abc123
 ```
 
-The example demonstrates:
-- Initializing the logging service
-- Using Log helper for static logging
-- Using Loggable mixin in classes
-- Viewing log content
-- Exporting logs
-- Rotating and clearing logs
+`[LEVEL]` is never replaced by the session id.
+
+---
+
+## Masking
+
+Applied **before** console, stream, aggregation, and file write.
+
+```dart
+await LoggingService.init(
+  LoggingConfig(appName: 'MyApp', enableDefaultMasking: true),
+);
+
+LoggingService.addMaskingRule(
+  MaskingRule('super-secret', replacement: '[HIDDEN]'),
+);
+LoggingService.addMaskingRule(
+  MaskingRule(r'sk_live_[A-Za-z0-9]+', isRegExp: true, replacement: '[KEY]'),
+);
+```
+
+`formatLogsForGitHub` and exports use masked content.
+
+---
+
+## Live stream & LogViewer
+
+```dart
+LoggingService.stream.listen((LogRecord r) {
+  // r.maskedMessage, r.levelName, r.component, r.sessionId, …
+});
+
+// In-app viewer (i18n-agnostic labels; override via LogViewerLabels)
+Navigator.of(context).push(
+  MaterialPageRoute<void>(builder: (_) => const LogViewer()),
+);
+```
+
+Web and memory-only mode feed the viewer from the ring buffer when files are unavailable.
+
+---
+
+## Files, export, search
+
+```dart
+await LoggingService.flush();                    // aggregation + write queue
+final text = await LoggingService.getLogContent(maxLines: 500);
+final path = await LoggingService.exportLogs();  // .txt bundle
+final zip = await LoggingService.exportLogsZip(type: ExportType.all);
+final hits = await LoggingService.searchLogs(keywords: ['ERROR', 'timeout']);
+await LoggingService.clearLogs();
+await LoggingService.clearLogsBefore(const Duration(days: 7));
+
+final issueBody = await LoggingService.formatLogsForGitHub(
+  'Steps to reproduce…',
+);
+```
+
+`getLogContent`, `searchLogs`, and exports flush for you. If you read raw files yourself after heavy logging, call `flush()` first.
+
+---
+
+## Console behavior
+
+- Format: `[appName] [LEVEL] message` (ANSI: debug gray, info green, warning **blue**, error red)
+- **Debug / profile:** on when `enableConsole` is true  
+- **Release:** off unless `enableConsoleInRelease: true`  
+- `enableConsoleInRelease` does **not** bring back `DEBUG` (hard skip + default min level INFO)
+- `SEVERE` → file `[SEVERE]`, console `[ERROR]` (intentional parity with the old printer)
+
+No `easy_logger` dependency — printing is internal.
+
+---
+
+## Aggregation
+
+Similar `method(params)` messages (same component + level) are batched for the **file**. Unique messages still hit the console immediately. Errors and severe logs are never aggregated.
+
+```text
+[INFO] [AGGREGATED] fetch() called 12 times (id: 1, 2, 3 …)
+```
+
+---
+
+## Isolate writer & backpressure
+
+On IO platforms with `useIsolateWriter: true` (default), append / rotate / clear / zip run on a dedicated isolate so the UI isolate only enqueues work.
+
+When the write queue is saturated:
+
+- `debug` / `info` may be dropped  
+- `error` / `severe` are **never** dropped  
+
+Optional `perLevelQuotas` + `quotaWindow` add soft rate limits.
+
+---
+
+## Lifecycle
+
+```dart
+LoggingService.setMinLogLevel(LogLevel.warning);
+LoggingService.setAggregationEnabled(false);
+
+await LoggingService.flush();
+await LoggingService.dispose();   // then init() may be called again
+```
+
+---
 
 ## Testing
 
-Disable file logging in tests:
-
 ```dart
-void main() {
-  setUpAll(() {
-    LoggingService.disableFileLogging();
-  });
-  
-  test('my test', () {
-    // Logs will only go to console, not files
-  });
-}
+setUp(() async {
+  await LoggingService.init(
+    const LoggingConfig(
+      appName: 'Test',
+      startNewSession: false,
+      enableAggregation: false,
+      enableConsole: false,
+    ),
+    store: MemoryLogFileStore(),
+  );
+});
+
+tearDown(() async {
+  await LoggingService.dispose();
+});
 ```
 
-## Error Handling
+`LoggingService.disableFileLogging()` also forces the memory store. Prefer injecting `MemoryLogFileStore` for deterministic tests.
 
-The logging service handles errors gracefully:
-- If file initialization fails, falls back to console logging
-- File write errors are logged but don't crash the app
-- Log rotation failures are handled safely
+---
 
-## Platform Support
+## Example
 
-- ✅ Android
-- ✅ iOS
-- ✅ Linux
-- ✅ macOS
-- ✅ Windows
-- ✅ Web (with limitations)
+```bash
+cd example
+flutter pub get
+flutter run
+```
+
+The example covers sessions, masking, zip export, and the live `LogViewer`.
+
+---
 
 ## License
 
-See LICENSE file for details.
+[MPL-2.0](LICENSE) — weak copyleft, commercial use allowed. Modified package files stay under MPL; your app can remain closed-source.

@@ -2,7 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.2.0] - 2026-02-13
+## [0.2.0] - 2026-08-06
+
+### Added
+- **LogFileStore** abstraction with queued IO, memory/stub (web), and isolate-backed writers
+- **Sessions** via `startSession()` / `sessionStartExtra` (file lines keep `[LEVEL]` markers; `sid=` suffix)
+- **Masking** with `MaskingRule`, `addMaskingRule(s)`, and opt-in `enableDefaultMasking`
+- **Real-time stream**: `LoggingService.stream` of `LogRecord` (post-mask, pre-aggregation)
+- **In-memory ring buffer** (`bufferLimit`, default 2000) for web / live viewer fallback
+- **Zip export** (`exportLogsZip`), **searchLogs**, and reusable **LogViewer** widget
+- **Retention**: `logsRetention` config + `clearLogsBefore(Duration)`
+- **Lifecycle**: `flush()`, `dispose()`, `setMinLogLevel()`, re-`init` after dispose
+- **Backpressure**: `writeQueueCapacity` and optional per-level quotas (never drops error/severe)
+- GitHub Actions CI (`dart analyze` + `flutter test`)
+- Real unit tests (levels, ring buffer, masking, sessions, aggregation, export, dispose)
+
+### Fixed
+- Crash last-seen timestamp parsed from `CRASH [<iso>]` instead of `DateTime.now()`
+- Unconditional `dart:io` removed from the public orchestration path (web-safe stub store)
+- Partial init failure cleans up before console/memory fallback
+
+### Changed
+- Relabeled previously shipped aggregation work as **0.1.1** (matches git tag `v0.1.1`)
+- Console printing is now **internal** (ANSI `[appName] [LEVEL] …`); no `easy_logger` dependency
+- Console muted in **release** by default (`enableConsoleInRelease`); profile stays on
+- `SEVERE` still writes `[SEVERE]` to files but prints as `[ERROR]` on console (easy_logger parity)
+
+### Removed
+- Dependency on `easy_logger`
+
+## [0.1.1] - 2026-02-13
 
 ### Improved
 - **Aggregation no longer delays unique log messages**: Unique messages are
@@ -20,7 +49,7 @@ All notable changes to this project will be documented in this file.
 
 ### Documentation
 - Added library-level doc comment to the barrel export file.
-- Updated README with performance notes, aggregation behavior, and API reference.
+- Updated README with performance notes and aggregation behavior.
 
 ## [0.1.0+1] - 2025-01-15
 
@@ -33,11 +62,3 @@ All notable changes to this project will be documented in this file.
 - Support for log aggregation to reduce noise
 - Separate crash log file for severe errors
 - Cross-platform support (Android, iOS, Linux, macOS, Windows, Web)
-
-### Features
-- File-based logging with automatic rotation
-- Configurable log file names and sizes
-- Log level filtering (DEBUG, INFO, WARNING, ERROR, SEVERE)
-- Automatic component name detection from stack traces
-- Log export functionality
-- Manual log rotation and cleanup
