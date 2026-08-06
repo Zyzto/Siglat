@@ -1,36 +1,21 @@
-<p align="center">
-  <img src="assets/siglat-logo.svg" alt="سجلات — siglat" width="240" />
-</p>
 
-<h1 align="center">سجلات · siglat</h1>
 
-<p align="center">
-  <strong>flutter_logging_service</strong><br/>
-  Production-minded logging for Flutter — persistent files, crash capture,<br/>
-  sessions, masking, live streaming, and an in-app viewer.
-</p>
+# سجلات · Siglat
 
-<p align="center">
-  <a href="https://github.com/Zyzto/siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2Fsiglat-8B6914?style=flat-square" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-C0C0C0?style=flat-square" />
-  <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
-  <img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" />
-</p>
+**flutter_logging_service**  
+Production-minded logging for Flutter — persistent files, crash capture,  
+sessions, masking, live streaming, and an in-app viewer.
 
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#features-at-a-glance">Features</a> ·
-  <a href="#configuration">Config</a> ·
-  <a href="#example">Example</a>
-</p>
 
-<p align="center">
-  <em>سجلات</em> (<em>sijillāt</em>) is Arabic for <strong>records</strong> / <strong>registers</strong> / <strong>logs</strong> —<br/>
-  the plural of <em>سجل</em> (<em>sijill</em>), a written register. The name <strong>siglat</strong> comes from it.
-</p>
+
+[Install](#install) · [Quick start](#quick-start) · [Features](#features-at-a-glance) · [Config](#configuration) · [Example](#example) · [العربية](README.ar.md)
+
+*سجلات* (*sijillāt*) is Arabic for **records** / **registers** / **logs** —  
+the plural of *سجل* (*sijill*), a written register. The name **siglat** comes from it.
 
 ---
+
+
 
 ## Why
 
@@ -47,22 +32,28 @@ Package name on disk: `flutter_logging_service` · Repo: [Zyzto/siglat](https://
 
 ---
 
+
+
 ## Features at a glance
 
-| Area | What you get |
-|------|----------------|
-| **Files** | Rotating main log + dedicated crash file, size + age retention |
-| **Console** | Internal ANSI printer; muted in release by default |
-| **APIs** | `Log`, `Loggable` mixin, or `LoggingService` directly |
-| **Sessions** | `sid=` on file lines without breaking `[LEVEL]` markers |
-| **Privacy** | Opt-in default masks + custom `MaskingRule`s |
-| **Live** | `LoggingService.stream`, ring buffer, `LogViewer` widget |
-| **Export** | Text dump, zip, keyword search, GitHub issue body helper |
-| **Perf** | Optional isolate writer, write queue, backpressure |
+
+| Area         | What you get                                                   |
+| ------------ | -------------------------------------------------------------- |
+| **Files**    | Rotating main log + dedicated crash file, size + age retention |
+| **Console**  | Internal ANSI printer; muted in release by default             |
+| **APIs**     | `Log`, `Loggable` mixin, or `LoggingService` directly          |
+| **Sessions** | `sid=` on file lines without breaking `[LEVEL]` markers        |
+| **Privacy**  | Opt-in default masks + custom `MaskingRule`s                   |
+| **Live**     | `LoggingService.stream`, ring buffer, `LogViewer` widget       |
+| **Export**   | Text dump, zip, keyword search, GitHub issue body helper       |
+| **Perf**     | Optional isolate writer, write queue, backpressure             |
+
 
 **Platforms:** Android, iOS, Linux, macOS, Windows (full). Web: console + memory buffer (no file isolate).
 
 ---
+
+
 
 ## Install
 
@@ -79,6 +70,8 @@ import 'package:flutter_logging_service/flutter_logging_service.dart';
 ```
 
 ---
+
+
 
 ## Quick start
 
@@ -110,7 +103,11 @@ Initialize **before** other services that log.
 
 ---
 
+
+
 ## Ways to log
+
+
 
 ### `Log` — static helper
 
@@ -121,6 +118,8 @@ Log.debug('cache miss');
 Log.info('synced 12 rows');
 Log.error('upload failed', error: e, stackTrace: st);
 ```
+
+
 
 ### `Loggable` — mixin
 
@@ -139,6 +138,8 @@ class ExpenseRepository with Loggable {
 }
 ```
 
+
+
 ### `LoggingService` — explicit component
 
 ```dart
@@ -151,17 +152,23 @@ LoggingService.severe(
 );
 ```
 
+
+
 ### Levels
 
-| Level | Typical use | Notes |
-|-------|-------------|--------|
-| `DEBUG` | Dev noise | Skipped entirely in release |
-| `INFO` | Normal events | Default min level in release |
-| `WARNING` | Recoverable issues | |
-| `ERROR` | Handled failures | Never aggregated |
-| `SEVERE` | Crashes / fatal | Also written to the crash file |
+
+| Level     | Typical use        | Notes                          |
+| --------- | ------------------ | ------------------------------ |
+| `DEBUG`   | Dev noise          | Skipped entirely in release    |
+| `INFO`    | Normal events      | Default min level in release   |
+| `WARNING` | Recoverable issues |                                |
+| `ERROR`   | Handled failures   | Never aggregated               |
+| `SEVERE`  | Crashes / fatal    | Also written to the crash file |
+
 
 ---
+
+
 
 ## Configuration
 
@@ -199,15 +206,19 @@ await LoggingService.init(
 );
 ```
 
-| Flag | Default | Meaning |
-|------|---------|---------|
-| `enableConsole` | `true` | ANSI console output |
+
+| Flag                     | Default | Meaning                                                        |
+| ------------------------ | ------- | -------------------------------------------------------------- |
+| `enableConsole`          | `true`  | ANSI console output                                            |
 | `enableConsoleInRelease` | `false` | Allow console in release (**info+** only; debug stays skipped) |
-| `useIsolateWriter` | `true` | File append/rotate/zip on a dedicated isolate |
-| `enableDefaultMasking` | `false` | Built-in email / bearer / JWT / password / api-key patterns |
-| `startNewSession` | `true` | New `sid` on each `init` |
+| `useIsolateWriter`       | `true`  | File append/rotate/zip on a dedicated isolate                  |
+| `enableDefaultMasking`   | `false` | Built-in email / bearer / JWT / password / api-key patterns    |
+| `startNewSession`        | `true`  | New `sid` on each `init`                                       |
+
 
 ---
+
+
 
 ## Sessions
 
@@ -225,6 +236,8 @@ File lines keep a stable shape for UI colorizers:
 `[LEVEL]` is never replaced by the session id.
 
 ---
+
+
 
 ## Masking
 
@@ -247,6 +260,8 @@ LoggingService.addMaskingRule(
 
 ---
 
+
+
 ## Live stream & LogViewer
 
 ```dart
@@ -263,6 +278,8 @@ Navigator.of(context).push(
 Web and memory-only mode feed the viewer from the ring buffer when files are unavailable.
 
 ---
+
+
 
 ## Files, export, search
 
@@ -284,6 +301,8 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 
 ---
 
+
+
 ## Console behavior
 
 - Format: `[appName] [LEVEL] message` (ANSI: debug gray, info green, warning **blue**, error red)
@@ -296,6 +315,8 @@ No `easy_logger` dependency — printing is internal.
 
 ---
 
+
+
 ## Aggregation
 
 Similar `method(params)` messages (same component + level) are batched for the **file**. Unique messages still hit the console immediately. Errors and severe logs are never aggregated.
@@ -306,6 +327,8 @@ Similar `method(params)` messages (same component + level) are batched for the *
 
 ---
 
+
+
 ## Isolate writer & backpressure
 
 On IO platforms with `useIsolateWriter: true` (default), append / rotate / clear / zip run on a dedicated isolate so the UI isolate only enqueues work.
@@ -313,11 +336,13 @@ On IO platforms with `useIsolateWriter: true` (default), append / rotate / clear
 When the write queue is saturated:
 
 - `debug` / `info` may be dropped  
-- `error` / `severe` are **never** dropped  
+- `error` / `severe` are **never** dropped
 
 Optional `perLevelQuotas` + `quotaWindow` add soft rate limits.
 
 ---
+
+
 
 ## Lifecycle
 
@@ -330,6 +355,8 @@ await LoggingService.dispose();   // then init() may be called again
 ```
 
 ---
+
+
 
 ## Testing
 
@@ -355,6 +382,8 @@ tearDown(() async {
 
 ---
 
+
+
 ## Example
 
 ```bash
@@ -366,6 +395,8 @@ flutter run
 The example covers sessions, masking, zip export, and the live `LogViewer`.
 
 ---
+
+
 
 ## License
 
