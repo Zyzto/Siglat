@@ -1,21 +1,39 @@
+<p align="center">
+  <img src="assets/siglat-logo.svg" alt="Siglat" width="220" />
+</p>
 
+<h1 align="center">Siglat</h1>
 
-# سجلات · Siglat
+<p align="center">
+  <strong>flutter_logging_service</strong><br/>
+  Production-minded logging for Flutter — persistent files, crash capture,<br/>
+  sessions, masking, live streaming, and an in-app viewer.
+</p>
 
-**flutter_logging_service**  
-Production-minded logging for Flutter — persistent files, crash capture,  
-sessions, masking, live streaming, and an in-app viewer.
+<p align="center">
+  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-8B6914?style=flat-square" /></a>
+  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-C0C0C0?style=flat-square" />
+  <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
+  <img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" />
+</p>
 
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features-at-a-glance">Features</a> ·
+  <a href="#configuration">Config</a> ·
+  <a href="#example">Example</a> ·
+  <a href="README.ar.md">العربية</a>
+</p>
 
-
-[Install](#install) · [Quick start](#quick-start) · [Features](#features-at-a-glance) · [Config](#configuration) · [Example](#example) · [العربية](README.ar.md)
-
-*سجلات* (*sijillāt*) is Arabic for **records** / **registers** / **logs** —  
-the plural of *سجل* (*sijill*), a written register. The name **siglat** comes from it.
+<p align="center">
+  The name <strong>siglat</strong> comes from Arabic
+  <span dir="rtl"><strong>سجلات</strong></span>
+  (<em>sijillāt</em>): records / registers / logs —
+  plural of <span dir="rtl"><em>سجل</em></span> (<em>sijill</em>).
+</p>
 
 ---
-
-
 
 ## Why
 
@@ -26,34 +44,28 @@ Most Flutter apps start with `print` / `debugPrint`, then need:
 - PII redaction before anything leaves the device
 - a way to view / export / attach logs to a bug report
 
-**siglat** covers that path without pulling in a separate console package. Console output is built in (ANSI-colored); remote sinks are left to your app. File I/O runs off the UI isolate.
+**Siglat** covers that path without pulling in a separate console package. Console output is built in (ANSI-colored); remote sinks are left to your app. File I/O runs off the UI isolate.
 
-Package name on disk: `flutter_logging_service` · Repo: [Zyzto/siglat](https://github.com/Zyzto/siglat)
+Package name on disk: `flutter_logging_service` · Repo: [Zyzto/Siglat](https://github.com/Zyzto/Siglat)
 
 ---
 
-
-
 ## Features at a glance
 
-
-| Area         | What you get                                                   |
-| ------------ | -------------------------------------------------------------- |
-| **Files**    | Rotating main log + dedicated crash file, size + age retention |
-| **Console**  | Internal ANSI printer; muted in release by default             |
-| **APIs**     | `Log`, `Loggable` mixin, or `LoggingService` directly          |
-| **Sessions** | `sid=` on file lines without breaking `[LEVEL]` markers        |
-| **Privacy**  | Opt-in default masks + custom `MaskingRule`s                   |
-| **Live**     | `LoggingService.stream`, ring buffer, `LogViewer` widget       |
-| **Export**   | Text dump, zip, keyword search, GitHub issue body helper       |
-| **Perf**     | Optional isolate writer, write queue, backpressure             |
-
+| Area | What you get |
+|------|----------------|
+| **Files** | Rotating main log + dedicated crash file, size + age retention |
+| **Console** | Internal ANSI printer; muted in release by default |
+| **APIs** | `Log`, `Loggable` mixin, or `LoggingService` directly |
+| **Sessions** | `sid=` on file lines without breaking `[LEVEL]` markers |
+| **Privacy** | Opt-in default masks + custom `MaskingRule`s |
+| **Live** | `LoggingService.stream`, ring buffer, `LogViewer` widget |
+| **Export** | Text dump, zip, keyword search, GitHub issue body helper |
+| **Perf** | Optional isolate writer, write queue, backpressure |
 
 **Platforms:** Android, iOS, Linux, macOS, Windows (full). Web: console + memory buffer (no file isolate).
 
 ---
-
-
 
 ## Install
 
@@ -61,7 +73,7 @@ Package name on disk: `flutter_logging_service` · Repo: [Zyzto/siglat](https://
 dependencies:
   flutter_logging_service:
     git:
-      url: https://github.com/Zyzto/siglat.git
+      url: https://github.com/Zyzto/Siglat.git
       ref: main   # prefer a tag (e.g. v0.2.0) once published
 ```
 
@@ -70,8 +82,6 @@ import 'package:flutter_logging_service/flutter_logging_service.dart';
 ```
 
 ---
-
-
 
 ## Quick start
 
@@ -103,11 +113,7 @@ Initialize **before** other services that log.
 
 ---
 
-
-
 ## Ways to log
-
-
 
 ### `Log` — static helper
 
@@ -118,8 +124,6 @@ Log.debug('cache miss');
 Log.info('synced 12 rows');
 Log.error('upload failed', error: e, stackTrace: st);
 ```
-
-
 
 ### `Loggable` — mixin
 
@@ -138,8 +142,6 @@ class ExpenseRepository with Loggable {
 }
 ```
 
-
-
 ### `LoggingService` — explicit component
 
 ```dart
@@ -152,23 +154,17 @@ LoggingService.severe(
 );
 ```
 
-
-
 ### Levels
 
-
-| Level     | Typical use        | Notes                          |
-| --------- | ------------------ | ------------------------------ |
-| `DEBUG`   | Dev noise          | Skipped entirely in release    |
-| `INFO`    | Normal events      | Default min level in release   |
-| `WARNING` | Recoverable issues |                                |
-| `ERROR`   | Handled failures   | Never aggregated               |
-| `SEVERE`  | Crashes / fatal    | Also written to the crash file |
-
+| Level | Typical use | Notes |
+|-------|-------------|--------|
+| `DEBUG` | Dev noise | Skipped entirely in release |
+| `INFO` | Normal events | Default min level in release |
+| `WARNING` | Recoverable issues | |
+| `ERROR` | Handled failures | Never aggregated |
+| `SEVERE` | Crashes / fatal | Also written to the crash file |
 
 ---
-
-
 
 ## Configuration
 
@@ -206,19 +202,15 @@ await LoggingService.init(
 );
 ```
 
-
-| Flag                     | Default | Meaning                                                        |
-| ------------------------ | ------- | -------------------------------------------------------------- |
-| `enableConsole`          | `true`  | ANSI console output                                            |
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `enableConsole` | `true` | ANSI console output |
 | `enableConsoleInRelease` | `false` | Allow console in release (**info+** only; debug stays skipped) |
-| `useIsolateWriter`       | `true`  | File append/rotate/zip on a dedicated isolate                  |
-| `enableDefaultMasking`   | `false` | Built-in email / bearer / JWT / password / api-key patterns    |
-| `startNewSession`        | `true`  | New `sid` on each `init`                                       |
-
+| `useIsolateWriter` | `true` | File append/rotate/zip on a dedicated isolate |
+| `enableDefaultMasking` | `false` | Built-in email / bearer / JWT / password / api-key patterns |
+| `startNewSession` | `true` | New `sid` on each `init` |
 
 ---
-
-
 
 ## Sessions
 
@@ -236,8 +228,6 @@ File lines keep a stable shape for UI colorizers:
 `[LEVEL]` is never replaced by the session id.
 
 ---
-
-
 
 ## Masking
 
@@ -260,8 +250,6 @@ LoggingService.addMaskingRule(
 
 ---
 
-
-
 ## Live stream & LogViewer
 
 ```dart
@@ -278,8 +266,6 @@ Navigator.of(context).push(
 Web and memory-only mode feed the viewer from the ring buffer when files are unavailable.
 
 ---
-
-
 
 ## Files, export, search
 
@@ -301,21 +287,17 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 
 ---
 
-
-
 ## Console behavior
 
 - Format: `[appName] [LEVEL] message` (ANSI: debug gray, info green, warning **blue**, error red)
-- **Debug / profile:** on when `enableConsole` is true  
-- **Release:** off unless `enableConsoleInRelease: true`  
+- **Debug / profile:** on when `enableConsole` is true
+- **Release:** off unless `enableConsoleInRelease: true`
 - `enableConsoleInRelease` does **not** bring back `DEBUG` (hard skip + default min level INFO)
 - `SEVERE` → file `[SEVERE]`, console `[ERROR]` (intentional parity with the old printer)
 
 No `easy_logger` dependency — printing is internal.
 
 ---
-
-
 
 ## Aggregation
 
@@ -327,22 +309,18 @@ Similar `method(params)` messages (same component + level) are batched for the *
 
 ---
 
-
-
 ## Isolate writer & backpressure
 
 On IO platforms with `useIsolateWriter: true` (default), append / rotate / clear / zip run on a dedicated isolate so the UI isolate only enqueues work.
 
 When the write queue is saturated:
 
-- `debug` / `info` may be dropped  
+- `debug` / `info` may be dropped
 - `error` / `severe` are **never** dropped
 
 Optional `perLevelQuotas` + `quotaWindow` add soft rate limits.
 
 ---
-
-
 
 ## Lifecycle
 
@@ -355,8 +333,6 @@ await LoggingService.dispose();   // then init() may be called again
 ```
 
 ---
-
-
 
 ## Testing
 
@@ -382,8 +358,6 @@ tearDown(() async {
 
 ---
 
-
-
 ## Example
 
 ```bash
@@ -395,8 +369,6 @@ flutter run
 The example covers sessions, masking, zip export, and the live `LogViewer`.
 
 ---
-
-
 
 ## License
 
