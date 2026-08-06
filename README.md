@@ -2,7 +2,7 @@
   <img src="assets/siglat-logo.svg" alt="Siglat" width="220" />
 </p>
 
-<h1 align="center">Siglat</h1>
+<h1 align="center">Siglat - سجلات</h1>
 
 <p align="center">
   <strong>flutter_logging_service</strong><br/>
