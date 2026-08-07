@@ -163,5 +163,40 @@ void main() {
       expect(lines.any((l) => l.contains('[One] [INFO]')), isTrue);
       expect(lines.any((l) => l.contains('[Two] [INFO]')), isTrue);
     });
+
+    test('prints component prefix and Error: follow-up line', () async {
+      final lines = <String>[];
+      await LoggingService.init(
+        const LoggingConfig(
+          appName: 'Comp',
+          enableAggregation: false,
+          startNewSession: false,
+        ),
+        store: MemoryLogFileStore(),
+        console: ConsoleLogger(
+          name: 'Comp',
+          output: lines.add,
+          isReleaseMode: () => false,
+        ),
+      );
+
+      LoggingService.error(
+        'failed op',
+        component: 'Payments',
+        error: Exception('card declined'),
+      );
+      await LoggingService.flush();
+
+      expect(
+        lines.any(
+          (l) => l.contains('[Payments] failed op') && l.contains('[ERROR]'),
+        ),
+        isTrue,
+      );
+      expect(
+        lines.any((l) => l.contains('Error: Exception: card declined')),
+        isTrue,
+      );
+    });
   });
 }

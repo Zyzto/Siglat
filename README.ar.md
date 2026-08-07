@@ -8,8 +8,13 @@
 
 <p align="center">
   <span dir="ltr"><code>flutter_logging_service</code></span> · <span dir="ltr"><strong>siglat</strong></span><br/>
-  سجلّ إنتاجي لتطبيقات Flutter:<br/>
-  ملفات على الجهاز، أعطال، جلسات، حماية للبيانات الحساسة، وبثّ مباشر مع عارض مدمج.
+  رفيق تطبيقك في تتبّع الأحداث:<br/>
+  ملفات ثابتة على الجهاز، أثرٌ للأعطال، جلسات واضحة، حماية للبيانات الحساسة، وبثّ لحظي مع عارض مدمج.
+</p>
+
+<p align="center">
+  <a href="https://pub.dev/packages/flutter_logging_service"><img alt="pub.dev" src="https://img.shields.io/pub/v/flutter_logging_service.svg?style=flat-square&label=pub.dev&color=8B6914" /></a>
+  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-C0C0C0?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -35,16 +40,16 @@
 
 ## لماذا سجلات؟
 
-في البداية يكفي <span dir="ltr">`print`</span>. لاحقًا يظهر الاحتياج الحقيقي:
+يبدأ كثيرٌ من تطبيقات Flutter بـ <span dir="ltr">`print`</span> أو <span dir="ltr">`debugPrint`</span>… ثم يجيء وقت الحاجة الحقيقية:
 
-- أثر يبقى بعد إغلاق التطبيق
+- أثرٌ يبقى بعد إغلاق التطبيق
 - ملف مستقل لانهيارات التطبيق
 - حماية أرقام الهوية والبريد والمفاتيح قبل أي مشاركة
-- تصدير سريع لمرفقات بلاغات الأخطاء
+- تصدير سريع يرافق بلاغ الخطأ
 
-**سجلات** تجمع ذلك في حزمة واحدة. الطباعة الملوّنة مدمجة؛ إرسال السجلات لخادم خارجي يبقى قرار تطبيقك. وكتابة الملفات تتم خارج خيط الواجهة حتى لا تتجمّد الشاشة.
+**سجلات** تجمع ذلك كلّه في حزمة واحدة، من دون الحاجة إلى حزمة طرفية منفصلة. الطباعة الملوّنة مدمجة؛ أما إرسال السجلات إلى خادمٍ خارجي فيبقى قرار تطبيقك. وتجري كتابة الملفات خارج خيط الواجهة، كي تبقى الشاشة سلسةً لا تتجمّد.
 
-الحزمة: <span dir="ltr">[`flutter_logging_service`](https://github.com/Zyzto/Siglat)</span>
+على <span dir="ltr">pub.dev</span>: <span dir="ltr">[`flutter_logging_service`](https://pub.dev/packages/flutter_logging_service)</span> · المستودع: <span dir="ltr">[Zyzto/Siglat](https://github.com/Zyzto/Siglat)</span>
 
 </div>
 
@@ -56,16 +61,16 @@
 
 | المجال | التفاصيل |
 | --- | --- |
-| **تخزين** | ملف رئيسي يتدوّر مع الامتلاء، وملف أعطال منفصل، مع حدّ للحجم والعمر |
-| **الطرفية** | ألوان ANSI؛ صامتة في <span dir="ltr">`release`</span> ما لم تفعّلها |
-| **واجهات الاستخدام** | <span dir="ltr">`Log`</span> أو <span dir="ltr">`Loggable`</span> أو <span dir="ltr">`LoggingService`</span> |
-| **الجلسة** | معرّف <span dir="ltr">`sid`</span> دون كسر تنسيق <span dir="ltr">`[LEVEL]`</span> |
-| **الخصوصية** | أقنعة جاهزة اختيارية، وقواعد عبر <span dir="ltr">`MaskingRule`</span> |
-| **المتابعة اللحظية** | <span dir="ltr">`stream`</span> + عازل حلقّي + <span dir="ltr">`LogViewer`</span> |
-| **التصدير** | نص، zip، بحث، ونص جاهز لقضية GitHub |
-| **الاستقرار** | كاتب على <span dir="ltr">`isolate`</span>، طابور، وحدود عند الضغط العالي |
+| **التخزين** | ملف رئيسي يتدوّر عند الامتلاء، وملف أعطال منفصل، مع حدود للحجم والعمر |
+| **الطرفية** | ألوان ANSI؛ صامتة في <span dir="ltr">`release`</span> ما لم تفعّلها أنت |
+| **واجهات الاستخدام** | <span dir="ltr">`Log`</span> أو <span dir="ltr">`Loggable`</span> أو <span dir="ltr">`LoggingService`</span> مباشرةً |
+| **الجلسة** | معرّف <span dir="ltr">`sid`</span> على أسطر الملف دون كسر تنسيق <span dir="ltr">`[LEVEL]`</span> |
+| **الخصوصية** | قواعد إخفاء جاهزة اختيارية، وأخرى مخصّصة عبر <span dir="ltr">`MaskingRule`</span> |
+| **المتابعة اللحظية** | <span dir="ltr">`stream`</span> + ذاكرة حلقية + عنصر <span dir="ltr">`LogViewer`</span> |
+| **التصدير** | نص، zip، بحث بالكلمات، ونص جاهز لقضية GitHub |
+| **الاستقرار** | كاتب على <span dir="ltr">`isolate`</span>، طابور كتابة، وحدود عند الضغط العالي |
 
-تعمل كاملًا على Android وiOS وسطح المكتب. على الويب: الطرفية والذاكرة فقط.
+تعمل كاملًا على Android وiOS وLinux وmacOS وWindows. على الويب: الطرفية والذاكرة فقط (من دون كاتب ملفات على <span dir="ltr">`isolate`</span>).
 
 </div>
 
@@ -79,10 +84,11 @@
 
 ```yaml
 dependencies:
-  flutter_logging_service:
-    git:
-      url: https://github.com/Zyzto/Siglat.git
-      ref: main   # بعد النشر: ثبّت وسمًا مثل v0.2.0
+  flutter_logging_service: ^0.2.0
+```
+
+```bash
+flutter pub add flutter_logging_service
 ```
 
 ```dart
@@ -95,7 +101,7 @@ import 'package:flutter_logging_service/flutter_logging_service.dart';
 
 ## ابدأ في دقائق
 
-هيئ الخدمة قبل أي كود آخر يكتب في السجل:
+هيّئ الخدمة قبل أي جزءٍ آخر من تطبيقك يكتب في السجلات:
 
 </div>
 
@@ -117,7 +123,7 @@ void main() async {
 
 <div dir="rtl" lang="ar">
 
-ثم سجّل كالمعتاد:
+ثم سجّل كما اعتدت:
 
 </div>
 
@@ -137,7 +143,7 @@ await LoggingService.exportLogsZip();
 
 ### الأسرع: Log
 
-في <span dir="ltr">`debug`</span> / <span dir="ltr">`profile`</span> يخمّن اسم المكوّن من المكدّس. في <span dir="ltr">`release`</span> لا يُحلَّل المكدّس؛ إن أردت اسمًا ثابتًا استخدم <span dir="ltr">`Loggable`</span>.
+في <span dir="ltr">`debug`</span> و<span dir="ltr">`profile`</span> يستنتج اسم المكوّن من مكدّس الاستدعاء. أما في <span dir="ltr">`release`</span> فيُتخطّى تحليل المكدّس؛ إن رغبت باسمٍ ثابت فاستعن بـ <span dir="ltr">`Loggable`</span>.
 
 </div>
 
@@ -151,7 +157,7 @@ Log.error('upload failed', error: e, stackTrace: st);
 
 ### داخل الصنف: Loggable
 
-يأخذ الاسم من <span dir="ltr">`runtimeType`</span> بتكلفة منخفضة حتى في الإنتاج.
+يُستمدّ الاسم من <span dir="ltr">`runtimeType`</span> بتكلفةٍ خفيفة حتى في الإنتاج.
 
 </div>
 
@@ -170,7 +176,9 @@ class ExpenseRepository with Loggable {
 
 <div dir="rtl" lang="ar">
 
-### التحكم الكامل: LoggingService
+### التحكّم الكامل: LoggingService
+
+حدّد المكوّن بنفسك حين تحتاج وضوحًا تامًا:
 
 </div>
 
@@ -193,8 +201,8 @@ LoggingService.severe(
 | <span dir="ltr">`DEBUG`</span> | تفاصيل التطوير | لا يظهر في <span dir="ltr">`release`</span> |
 | <span dir="ltr">`INFO`</span> | مجرى العمل الطبيعي | الحد الأدنى الافتراضي في الإنتاج |
 | <span dir="ltr">`WARNING`</span> | خلل يمكن تجاوزه | |
-| <span dir="ltr">`ERROR`</span> | فشل عولج في الكود | لا يدخل التجميع |
-| <span dir="ltr">`SEVERE`</span> | انهيار أو حالة حرجة | يُنسخ أيضًا لملف الأعطال |
+| <span dir="ltr">`ERROR`</span> | تعثّرت العملية وعولجت في الكود | لا يدخل التجميع |
+| <span dir="ltr">`SEVERE`</span> | انهيار أو حالة حرجة | يُنسخ أيضًا إلى ملف الأعطال |
 
 </div>
 
@@ -204,7 +212,7 @@ LoggingService.severe(
 
 ## الضبط
 
-يكفي <span dir="ltr">`appName`</span>؛ الباقي له قيم افتراضية عملية.
+يكفي <span dir="ltr">`appName`</span> للانطلاق؛ وبقية الإعدادات تحمل قيمًا افتراضية عملية تناسب أغلب التطبيقات.
 
 </div>
 
@@ -240,10 +248,10 @@ await LoggingService.init(
 
 | الخيار | الافتراضي | الغرض |
 | --- | --- | --- |
-| <span dir="ltr">`enableConsole`</span> | <span dir="ltr">`true`</span> | الطباعة الملوّنة |
-| <span dir="ltr">`enableConsoleInRelease`</span> | <span dir="ltr">`false`</span> | الطرفية في الإنتاج |
+| <span dir="ltr">`enableConsole`</span> | <span dir="ltr">`true`</span> | الطباعة الملوّنة على الطرفية |
+| <span dir="ltr">`enableConsoleInRelease`</span> | <span dir="ltr">`false`</span> | السماح بالطرفية في الإنتاج (من <span dir="ltr">info</span> فما فوق؛ و<span dir="ltr">debug</span> يبقى محجوبًا) |
 | <span dir="ltr">`useIsolateWriter`</span> | <span dir="ltr">`true`</span> | إبعاد الكتابة عن خيط الواجهة |
-| <span dir="ltr">`enableDefaultMasking`</span> | <span dir="ltr">`false`</span> | حجب البيانات الحساسة الشائعة |
+| <span dir="ltr">`enableDefaultMasking`</span> | <span dir="ltr">`false`</span> | إخفاء الأنماط الشائعة: البريد والمفاتيح وكلمات المرور |
 | <span dir="ltr">`startNewSession`</span> | <span dir="ltr">`true`</span> | جلسة جديدة مع كل <span dir="ltr">`init`</span> |
 
 </div>
@@ -262,7 +270,7 @@ final sid = LoggingService.startSession(extra: 'resumed');
 
 <div dir="rtl" lang="ar">
 
-شكل السطر ثابت ليبقى التلوين في الأدوات سليمًا:
+يبقى شكل السطر ثابتًا كي تظلّ أدوات التلوين تعمل بسلاسة:
 
 </div>
 
@@ -272,7 +280,7 @@ final sid = LoggingService.startSession(extra: 'resumed');
 
 <div dir="rtl" lang="ar">
 
-معرّف الجلسة يُلحق في النهاية؛ ولا يمسّ <span dir="ltr">`[LEVEL]`</span>.
+يُلحق معرّف الجلسة في نهاية السطر، ولا يمسّ <span dir="ltr">`[LEVEL]`</span> أبدًا.
 
 </div>
 
@@ -282,7 +290,7 @@ final sid = LoggingService.startSession(extra: 'resumed');
 
 ## حماية البيانات الحساسة
 
-الإخفاء يتم قبل الطرفية والبث والتجميع والملف.
+يجري الإخفاء قبل الطرفية والبثّ والتجميع وكتابة الملف. وكذلك تعتمد عليه دوال التصدير و<span dir="ltr">`formatLogsForGitHub`</span>.
 
 </div>
 
@@ -319,7 +327,7 @@ Navigator.of(context).push(
 
 <div dir="rtl" lang="ar">
 
-خصّص التسميات عبر <span dir="ltr">`LogViewerLabels`</span> إن أردت واجهة عربية. على الويب يعتمد العارض على الذاكرة الحلقية.
+خصّص التسميات عبر <span dir="ltr">`LogViewerLabels`</span> إن رغبت بواجهة عربية. وعلى الويب — أو حين لا تتوفّر الملفات — يعتمد العارض على الذاكرة الحلقية.
 
 </div>
 
@@ -347,7 +355,7 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 
 <div dir="rtl" lang="ar">
 
-دوال القراءة والتصدير تستدعي <span dir="ltr">`flush`</span> تلقائيًا.
+تستدعي دوال القراءة والبحث والتصدير <span dir="ltr">`flush`</span> تلقائيًا. وإن قرأت الملفات بنفسك بعد نشاطٍ كثيف، فادعُ <span dir="ltr">`flush()`</span> أولًا.
 
 </div>
 
@@ -358,13 +366,13 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 ## الطرفية
 
 - الشكل: <span dir="ltr">`[appName] [LEVEL] message`</span>
-- الألوان: رمادي / أخضر / **أزرق للتحذير** / أحمر
-- في التطوير: مع <span dir="ltr">`enableConsole`</span>
-- في الإنتاج: صامتة إلا مع <span dir="ltr">`enableConsoleInRelease`</span>
+- الألوان: رمادي للتطوير / أخضر للمعلومات / **أزرق للتحذير** / أحمر للأخطاء
+- في التطوير: تعمل مع <span dir="ltr">`enableConsole`</span>
+- في الإنتاج: صامتة إلا إذا فعّلت <span dir="ltr">`enableConsoleInRelease`</span>
 - <span dir="ltr">`DEBUG`</span> يبقى محجوبًا في الإنتاج حتى مع الطرفية
-- <span dir="ltr">`SEVERE`</span> في الملف كما هو، وفي الطرفية كـ <span dir="ltr">`ERROR`</span>
+- <span dir="ltr">`SEVERE`</span> في الملف كما هو، وفي الطرفية يظهر كـ <span dir="ltr">`ERROR`</span>
 
-لا حاجة لحزمة طباعة خارجية.
+لا حاجة لحزمة طباعة خارجية؛ الطرفية جزء من الحزمة.
 
 </div>
 
@@ -374,7 +382,7 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 
 ## دمج الرسائل المتكررة
 
-إن تكرّر نفس النداء من نفس المكوّن والمستوى، يُلخَّص في **الملف**. رسائل <span dir="ltr">`error`</span> و<span dir="ltr">`severe`</span> لا تُدمَج.
+إذا تكرّر النداء نفسه من المكوّن والمستوى ذاتهما، يُلخَّص في **الملف**. أما الرسائل الفريدة فتصل إلى الطرفية فورًا. ورسائل <span dir="ltr">`error`</span> و<span dir="ltr">`severe`</span> لا تُدمَج أبدًا.
 
 </div>
 
@@ -388,12 +396,14 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 
 ## الكتابة خارج خيط الواجهة
 
-مع <span dir="ltr">`useIsolateWriter`</span> تجري الكتابة على <span dir="ltr">`isolate`</span> مستقل.
+مع <span dir="ltr">`useIsolateWriter`</span> (الوضع الافتراضي على منصّات الملفات) تجري الإضافة والتدوير والمسح والضغط على <span dir="ltr">`isolate`</span> مستقل، فيكتفي خيط الواجهة بإرسال العمل إلى الطابور.
 
 إذا امتلأ الطابور:
 
-- قد تُسقَط <span dir="ltr">`debug`</span> و<span dir="ltr">`info`</span>
+- قد تُسقَط رسائل <span dir="ltr">`debug`</span> و<span dir="ltr">`info`</span>
 - لا تُسقَط <span dir="ltr">`error`</span> ولا <span dir="ltr">`severe`</span>
+
+ويمكنك إضافة حدود ليّنة للمعدّل عبر <span dir="ltr">`perLevelQuotas`</span> و<span dir="ltr">`quotaWindow`</span>.
 
 </div>
 
@@ -401,7 +411,7 @@ final issueBody = await LoggingService.formatLogsForGitHub(
 
 <div dir="rtl" lang="ar">
 
-## الإيقاف وإعادة التشغيل
+## دورة الحياة
 
 </div>
 
@@ -412,6 +422,12 @@ LoggingService.setAggregationEnabled(false);
 await LoggingService.flush();
 await LoggingService.dispose();
 ```
+
+<div dir="rtl" lang="ar">
+
+بعد <span dir="ltr">`dispose`</span> يمكنك استدعاء <span dir="ltr">`init`</span> من جديد متى شئت.
+
+</div>
 
 ---
 
@@ -441,7 +457,7 @@ tearDown(() async {
 
 <div dir="rtl" lang="ar">
 
-فضّل <span dir="ltr">`MemoryLogFileStore`</span> للاختبارات الحتمية.
+فضّل حقن <span dir="ltr">`MemoryLogFileStore`</span> للاختبارات الحتمية. ويُجبر <span dir="ltr">`LoggingService.disableFileLogging()`</span> المخزن الذاكري كذلك.
 
 </div>
 
@@ -450,6 +466,8 @@ tearDown(() async {
 <div dir="rtl" lang="ar">
 
 ## جرّب المثال
+
+يغطي المثال الجلسات، وحماية البيانات الحساسة، وتصدير zip، وعارض <span dir="ltr">`LogViewer`</span> اللحظي.
 
 </div>
 
@@ -463,9 +481,19 @@ flutter run
 
 <div dir="rtl" lang="ar">
 
+## العلامة
+
+كُتبت كلمة الشعار بخط <a href="https://www.1001fonts.com/baz-font.html"><span dir="ltr"><strong>Baz</strong></span></a> لـ fakharia (رخصة <span dir="ltr">SIL OFL</span>). الملف: <span dir="ltr"><code>assets/fonts/baz-Light.otf</code></span>.
+
+</div>
+
+---
+
+<div dir="rtl" lang="ar">
+
 ## الرخصة
 
-مرخّصة بـ <span dir="ltr">[MPL-2.0](LICENSE)</span>.
+مرخّصة بـ <span dir="ltr">[MPL-2.0](LICENSE)</span> — نسخ ضعيف يسمح بالاستخدام التجاري.
 
 - الاستخدام التجاري مسموح
 - تعديلك على ملفات الحزمة يبقى تحت MPL

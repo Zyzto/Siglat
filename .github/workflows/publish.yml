@@ -1,0 +1,17 @@
+# Publish flutter_logging_service to pub.dev on version tags (v0.2.1, …).
+# Requires Automated publishing on pub.dev Admin → GitHub Actions.
+# Docs: https://dart.dev/tools/pub/automated-publishing
+name: Publish to pub.dev
+
+on:
+  push:
+    tags:
+      # Must match pub.dev tag pattern: v{{version}}
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+jobs:
+  publish:
+    permissions:
+      id-token: write # OIDC for pub.dev
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1

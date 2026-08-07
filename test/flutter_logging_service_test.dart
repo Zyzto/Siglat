@@ -283,7 +283,9 @@ void main() {
       await LoggingService.flush();
 
       final main = await store.readTail();
-      expect(main.contains('[AGGREGATED]') || main.contains('fetch'), isTrue);
+      expect(main, contains('[AGGREGATED]'));
+      expect(main, contains('called'));
+      expect(main, contains('fetch'));
     });
   });
 }

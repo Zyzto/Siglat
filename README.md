@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-8B6914?style=flat-square" /></a>
-  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-C0C0C0?style=flat-square" />
+  <a href="https://pub.dev/packages/flutter_logging_service"><img alt="pub.dev" src="https://img.shields.io/pub/v/flutter_logging_service.svg?style=flat-square&label=pub.dev&color=8B6914" /></a>
+  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-C0C0C0?style=flat-square" /></a>
   <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
   <img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" />
 </p>
@@ -46,7 +46,7 @@ Most Flutter apps start with `print` / `debugPrint`, then need:
 
 **Siglat** covers that path without pulling in a separate console package. Console output is built in (ANSI-colored); remote sinks are left to your app. File I/O runs off the UI isolate.
 
-Package name on disk: `flutter_logging_service` · Repo: [Zyzto/Siglat](https://github.com/Zyzto/Siglat)
+On pub.dev: [`flutter_logging_service`](https://pub.dev/packages/flutter_logging_service) · Repo: [Zyzto/Siglat](https://github.com/Zyzto/Siglat)
 
 ---
 
@@ -71,10 +71,13 @@ Package name on disk: `flutter_logging_service` · Repo: [Zyzto/Siglat](https://
 
 ```yaml
 dependencies:
-  flutter_logging_service:
-    git:
-      url: https://github.com/Zyzto/Siglat.git
-      ref: main   # prefer a tag (e.g. v0.2.0) once published
+  flutter_logging_service: ^0.2.0
+```
+
+Or:
+
+```bash
+flutter pub add flutter_logging_service
 ```
 
 ```dart
@@ -367,6 +370,12 @@ flutter run
 ```
 
 The example covers sessions, masking, zip export, and the live `LogViewer`.
+
+---
+
+## Branding
+
+Logo wordmark set in [Baz](https://www.1001fonts.com/baz-font.html) by fakharia (SIL OFL). Font file: `assets/fonts/baz-Light.otf`.
 
 ---
 
