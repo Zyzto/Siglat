@@ -20,8 +20,11 @@
 <p align="center">
   <a href="#لماذا-سجلات">لماذا؟</a> ·
   <a href="#ماذا-تقدّم">ماذا تقدّم؟</a> ·
+  <a href="#لقطات">لقطات</a> ·
   <a href="#التثبيت">التثبيت</a> ·
   <a href="#ابدأ-في-دقائق">ابدأ</a> ·
+  <a href="#جرّب-المثال">المثال</a> ·
+  <a href="https://zyzto.github.io/Siglat/">المثال الحي</a> ·
   <a href="#الرخصة">الرخصة</a>
   <br/>
   <a href="README.md"><span dir="ltr">English</span></a>
@@ -50,6 +53,45 @@
 **سجلات** تجمع ذلك كلّه في حزمة واحدة، من دون الحاجة إلى حزمة طرفية منفصلة. الطباعة الملوّنة مدمجة؛ أما إرسال السجلات إلى خادمٍ خارجي فيبقى قرار تطبيقك. وتجري كتابة الملفات خارج خيط الواجهة، كي تبقى الشاشة سلسةً لا تتجمّد.
 
 على <span dir="ltr">pub.dev</span>: <span dir="ltr">[`flutter_logging_service`](https://pub.dev/packages/flutter_logging_service)</span> · المستودع: <span dir="ltr">[Zyzto/Siglat](https://github.com/Zyzto/Siglat)</span>
+
+</div>
+
+---
+
+<div dir="rtl" lang="ar">
+
+## لقطات
+
+</div>
+
+<p align="center">
+  <img src="screenshots/viewer-ar.png" alt="عارض السجلات (العربية)" width="180" />
+  <img src="screenshots/viewer-en.png" alt="عارض السجلات (الإنجليزية)" width="180" />
+  <img src="screenshots/filter-ar.png" alt="تصفية error" width="180" />
+</p>
+
+<p align="center">
+  <sub>العربية · الإنجليزية · تصفية bilingual</sub>
+</p>
+
+<details>
+<summary>السمة الداكنة</summary>
+
+<p align="center">
+  <img src="screenshots/viewer-ar-dark.png" alt="عارض السجلات، داكن (العربية)" width="140" />
+  <img src="screenshots/viewer-en-dark.png" alt="عارض السجلات، داكن (الإنجليزية)" width="140" />
+  <img src="screenshots/filter-en.png" alt="تصفية error (الإنجليزية)" width="140" />
+</p>
+
+<p align="center">
+  <sub>العربية داكن · الإنجليزية داكن · تصفية إنجليزية</sub>
+</p>
+
+</details>
+
+<div dir="rtl" lang="ar">
+
+من كتالوج <span dir="ltr"><a href="example/"><code>example/</code></a></span> (<span dir="ltr"><code>flutter test test/screenshots_test.dart</code></span>).
 
 </div>
 
@@ -467,15 +509,23 @@ tearDown(() async {
 
 ## جرّب المثال
 
-يغطي المثال الجلسات، وحماية البيانات الحساسة، وتصدير zip، وعارض <span dir="ltr">`LogViewer`</span> اللحظي.
+انظر <span dir="ltr"><a href="example/"><code>example/</code></a></span> لكتالوج bilingual على <span dir="ltr"><code>LogViewer</code></span>: جلسات، وحماية للبيانات الحساسة، وتصدير zip / GitHub، وبثّ لحظي، وواجهة إنجليزية/عربية.
+
+المثال على الويب: <span dir="ltr"><a href="https://zyzto.github.io/Siglat/">zyzto.github.io/Siglat</a></span>
+
+المثال بأسلوب package (web فقط في المستودع)؛ حلّل بـ:
 
 </div>
 
 ```bash
-cd example
-flutter pub get
-flutter run
+cd example && flutter pub get && dart analyze --fatal-infos
 ```
+
+<div dir="rtl" lang="ar">
+
+للتشغيل على جهاز، ولّد platforms الأخرى أولاً (<span dir="ltr"><code>flutter create . --platforms=android,ios</code></span> داخل <span dir="ltr"><code>example/</code></span>). التفاصيل: <span dir="ltr"><a href="example/README.md">example/README.md</a></span>.
+
+</div>
 
 ---
 

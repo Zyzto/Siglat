@@ -20,9 +20,11 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#features-at-a-glance">Features</a> ·
   <a href="#configuration">Config</a> ·
   <a href="#example">Example</a> ·
+  <a href="https://zyzto.github.io/Siglat/">Live demo</a> ·
   <a href="README.ar.md">العربية</a>
 </p>
 
@@ -47,6 +49,37 @@ Most Flutter apps start with `print` / `debugPrint`, then need:
 **Siglat** covers that path without pulling in a separate console package. Console output is built in (ANSI-colored); remote sinks are left to your app. File I/O runs off the UI isolate.
 
 On pub.dev: [`flutter_logging_service`](https://pub.dev/packages/flutter_logging_service) · Repo: [Zyzto/Siglat](https://github.com/Zyzto/Siglat)
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/viewer-en.png" alt="Log viewer (English)" width="180" />
+  <img src="screenshots/viewer-ar.png" alt="Log viewer (Arabic)" width="180" />
+  <img src="screenshots/filter-en.png" alt="Filter for error" width="180" />
+</p>
+
+<p align="center">
+  <sub>English viewer · Arabic RTL · Error filter</sub>
+</p>
+
+<details>
+<summary>Dark theme</summary>
+
+<p align="center">
+  <img src="screenshots/viewer-en-dark.png" alt="Log viewer, dark (English)" width="140" />
+  <img src="screenshots/viewer-ar-dark.png" alt="Log viewer, dark (Arabic)" width="140" />
+  <img src="screenshots/filter-ar.png" alt="Filter for error (Arabic)" width="140" />
+</p>
+
+<p align="center">
+  <sub>English dark · Arabic dark · Arabic filter</sub>
+</p>
+
+</details>
+
+Rendered from the [`example/`](example/) catalog (`flutter test test/screenshots_test.dart`).
 
 ---
 
@@ -363,13 +396,17 @@ tearDown(() async {
 
 ## Example
 
+See [`example/`](example/) for a bilingual `LogViewer` catalog: sessions, masking, zip / GitHub export, live stream, and EN/AR chrome.
+
+Live web build: [zyzto.github.io/Siglat](https://zyzto.github.io/Siglat/)
+
+The example is package-style (web only in-tree); analyze with:
+
 ```bash
-cd example
-flutter pub get
-flutter run
+cd example && flutter pub get && dart analyze --fatal-infos
 ```
 
-The example covers sessions, masking, zip export, and the live `LogViewer`.
+To run on a device, generate the other platforms (`flutter create . --platforms=android,ios` inside `example/`). Details: [example/README.md](example/README.md).
 
 ---
 
