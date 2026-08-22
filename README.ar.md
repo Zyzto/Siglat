@@ -142,7 +142,7 @@
 
 ```yaml
 dependencies:
-  flutter_logging_service: ^0.2.2
+  flutter_logging_service: ^0.2.3
 ```
 
 ```bash

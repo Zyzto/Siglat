@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] - 2026-08-22
+
+### Changed
+- Develop and CI on Flutter 3.47.1 / Dart 3.13.1 via FVM
+- Upgrade `archive` to 4.1.0 and `path_provider` to 2.1.6
+
 ## [0.2.2] - 2026-08-22
 
 ### Fixed
