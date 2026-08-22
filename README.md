@@ -1,3 +1,5 @@
+<!-- markdownlint-disable MD033 MD060 -->
+
 <p align="center">
   <img src="assets/siglat-logo.svg" alt="Siglat" width="220" />
 </p>
@@ -11,20 +13,31 @@
 </p>
 
 <p align="center">
-  <a href="https://pub.dev/packages/flutter_logging_service"><img alt="pub.dev" src="https://img.shields.io/pub/v/flutter_logging_service.svg?style=flat-square&label=pub.dev&color=8B6914" /></a>
-  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-C0C0C0?style=flat-square" /></a>
-  <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
-  <img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" />
+  <a href="https://zyzto.github.io/Siglat/"><img alt="Live demo" src="https://img.shields.io/badge/live%20demo-zyzto.github.io%2FSiglat-8B6914?style=for-the-badge" /></a>
 </p>
 
 <p align="center">
+  <a href="https://pub.dev/packages/flutter_logging_service"><img alt="pub.dev" src="https://img.shields.io/pub/v/flutter_logging_service.svg?style=flat-square&label=pub.dev&color=8B6914" /></a>
+  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-C0C0C0?style=flat-square" /></a>
+  <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" /></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://zyzto.github.io/Siglat/">Live demo</a></strong>
+  — open the example catalog in the browser<br/>
+  <a href="https://zyzto.github.io/Siglat/">zyzto.github.io/Siglat</a>
+</p>
+
+<p align="center">
+  <a href="https://zyzto.github.io/Siglat/">Live demo</a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features-at-a-glance">Features</a> ·
   <a href="#configuration">Config</a> ·
   <a href="#example">Example</a> ·
-  <a href="https://zyzto.github.io/Siglat/">Live demo</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="README.ar.md">العربية</a>
 </p>
 
@@ -55,13 +68,15 @@ On pub.dev: [`flutter_logging_service`](https://pub.dev/packages/flutter_logging
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/viewer-en.png" alt="Log viewer (English)" width="180" />
-  <img src="screenshots/viewer-ar.png" alt="Log viewer (Arabic)" width="180" />
-  <img src="screenshots/filter-en.png" alt="Filter for error" width="180" />
+  <a href="https://zyzto.github.io/Siglat/">
+    <img src="screenshots/viewer-en.png" alt="Log viewer (English) — live demo" width="180" />
+    <img src="screenshots/viewer-ar.png" alt="Log viewer (Arabic) — live demo" width="180" />
+    <img src="screenshots/filter-en.png" alt="Filter for error — live demo" width="180" />
+  </a>
 </p>
 
 <p align="center">
-  <sub>English viewer · Arabic RTL · Error filter</sub>
+  <sub>English viewer · Arabic RTL · Error filter — <a href="https://zyzto.github.io/Siglat/">try them in the live demo</a></sub>
 </p>
 
 <details>
@@ -104,7 +119,7 @@ Rendered from the [`example/`](example/) catalog (`flutter test test/screenshots
 
 ```yaml
 dependencies:
-  flutter_logging_service: ^0.2.0
+  flutter_logging_service: ^0.2.1
 ```
 
 Or:
@@ -293,7 +308,7 @@ LoggingService.stream.listen((LogRecord r) {
   // r.maskedMessage, r.levelName, r.component, r.sessionId, …
 });
 
-// In-app viewer (i18n-agnostic labels; override via LogViewerLabels)
+// In-app viewer (i18n-agnostic labels, including DEBUG+/INFO+/…; override via LogViewerLabels)
 Navigator.of(context).push(
   MaterialPageRoute<void>(builder: (_) => const LogViewer()),
 );
@@ -316,6 +331,7 @@ await LoggingService.clearLogsBefore(const Duration(days: 7));
 
 final issueBody = await LoggingService.formatLogsForGitHub(
   'Steps to reproduce…',
+  labels: const GitHubLogLabels(), // override headings for l10n
 );
 ```
 
@@ -396,17 +412,28 @@ tearDown(() async {
 
 ## Example
 
-See [`example/`](example/) for a bilingual `LogViewer` catalog: sessions, masking, zip / GitHub export, live stream, and EN/AR chrome.
+**[Live demo — zyzto.github.io/Siglat](https://zyzto.github.io/Siglat/)**
 
-Live web build: [zyzto.github.io/Siglat](https://zyzto.github.io/Siglat/)
+The hosted catalog is the `example/` web build. CI deploys it after tests pass
+on `main`.
+
+A Riverpod-free catalog lives in [`example/`](example/) — `catalog.dart` (en / ar / ja / zh / es) and `app.dart` (theme + home). Sessions, masking, zip / GitHub export, live stream, and `LogViewer` chrome. Language is a flag menu; theme uses a circular reveal. Log payloads stay English.
 
 The example is package-style (web only in-tree); analyze with:
 
 ```bash
-cd example && flutter pub get && dart analyze --fatal-infos
+cd example && flutter pub get && dart analyze --fatal-infos && flutter test
 ```
 
+`example/test/screenshots_test.dart` writes viewer PNGs to [`screenshots/`](screenshots/).
+
 To run on a device, generate the other platforms (`flutter create . --platforms=android,ios` inside `example/`). Details: [example/README.md](example/README.md).
+
+Package tests:
+
+```bash
+dart analyze --fatal-infos && flutter test
+```
 
 ---
 

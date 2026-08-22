@@ -1,10 +1,12 @@
+<!-- markdownlint-disable MD033 MD060 -->
+
 <div dir="rtl" lang="ar">
 
 <p align="center">
   <img src="assets/siglat-logo.svg" alt="سجلات" width="220" />
 </p>
 
-<h1 align="center">سجلات</h1>
+<h1 align="center">سجلات — Siglat</h1>
 
 <p align="center">
   <span dir="ltr"><code>flutter_logging_service</code></span> · <span dir="ltr"><strong>siglat</strong></span><br/>
@@ -13,18 +15,30 @@
 </p>
 
 <p align="center">
-  <a href="https://pub.dev/packages/flutter_logging_service"><img alt="pub.dev" src="https://img.shields.io/pub/v/flutter_logging_service.svg?style=flat-square&label=pub.dev&color=8B6914" /></a>
-  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-C0C0C0?style=flat-square" /></a>
+  <a href="https://zyzto.github.io/Siglat/"><img alt="المثال الحي" src="https://img.shields.io/badge/live%20demo-zyzto.github.io%2FSiglat-8B6914?style=for-the-badge" /></a>
 </p>
 
 <p align="center">
-  <a href="#لماذا-سجلات">لماذا؟</a> ·
-  <a href="#ماذا-تقدّم">ماذا تقدّم؟</a> ·
-  <a href="#لقطات">لقطات</a> ·
-  <a href="#التثبيت">التثبيت</a> ·
-  <a href="#ابدأ-في-دقائق">ابدأ</a> ·
-  <a href="#جرّب-المثال">المثال</a> ·
+  <a href="https://pub.dev/packages/flutter_logging_service"><img alt="pub.dev" src="https://img.shields.io/pub/v/flutter_logging_service.svg?style=flat-square&label=pub.dev&color=8B6914" /></a>
+  <a href="https://github.com/Zyzto/Siglat"><img alt="repo" src="https://img.shields.io/badge/github-Zyzto%2FSiglat-C0C0C0?style=flat-square" /></a>
+  <img alt="flutter" src="https://img.shields.io/badge/Flutter-%3E%3D3.0-C0C0C0?style=flat-square&logo=flutter&logoColor=white" />
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-8B6914?style=flat-square" /></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://zyzto.github.io/Siglat/">المثال الحي</a></strong>
+  — افتح كتالوج المثال في المتصفح<br/>
+  <a href="https://zyzto.github.io/Siglat/"><span dir="ltr">zyzto.github.io/Siglat</span></a>
+</p>
+
+<p align="center">
   <a href="https://zyzto.github.io/Siglat/">المثال الحي</a> ·
+  <a href="#التثبيت">Install</a> ·
+  <a href="#ابدأ-في-دقائق">Quick start</a> ·
+  <a href="#لقطات">لقطات</a> ·
+  <a href="#ماذا-تقدّم">Features</a> ·
+  <a href="#جرّب-المثال">Example</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#الرخصة">الرخصة</a>
   <br/>
   <a href="README.md"><span dir="ltr">English</span></a>
@@ -65,13 +79,15 @@
 </div>
 
 <p align="center">
-  <img src="screenshots/viewer-ar.png" alt="عارض السجلات (العربية)" width="180" />
-  <img src="screenshots/viewer-en.png" alt="عارض السجلات (الإنجليزية)" width="180" />
-  <img src="screenshots/filter-ar.png" alt="تصفية error" width="180" />
+  <a href="https://zyzto.github.io/Siglat/">
+    <img src="screenshots/viewer-ar.png" alt="عارض السجلات (العربية) — المثال الحي" width="180" />
+    <img src="screenshots/viewer-en.png" alt="عارض السجلات (الإنجليزية) — المثال الحي" width="180" />
+    <img src="screenshots/filter-ar.png" alt="تصفية error — المثال الحي" width="180" />
+  </a>
 </p>
 
 <p align="center">
-  <sub>العربية · الإنجليزية · تصفية bilingual</sub>
+  <sub>العربية · الإنجليزية · تصفية — خمس لغات في <a href="https://zyzto.github.io/Siglat/">المثال الحي</a></sub>
 </p>
 
 <details>
@@ -126,7 +142,7 @@
 
 ```yaml
 dependencies:
-  flutter_logging_service: ^0.2.0
+  flutter_logging_service: ^0.2.1
 ```
 
 ```bash
@@ -369,7 +385,7 @@ Navigator.of(context).push(
 
 <div dir="rtl" lang="ar">
 
-خصّص التسميات عبر <span dir="ltr">`LogViewerLabels`</span> إن رغبت بواجهة عربية. وعلى الويب — أو حين لا تتوفّر الملفات — يعتمد العارض على الذاكرة الحلقية.
+خصّص التسميات عبر <span dir="ltr">`LogViewerLabels`</span> إن رغبت بواجهة عربية — بما فيها <span dir="ltr">`DEBUG+` / `INFO+` / `WARNING+` / `ERROR+`</span>. وأسطر السجل تبقى <span dir="ltr">LTR</span> حتى لا ينكسر الطابع الزمني في العربية. وعلى الويب — أو حين لا تتوفّر الملفات — يعتمد العارض على الذاكرة الحلقية.
 
 </div>
 
@@ -509,23 +525,33 @@ tearDown(() async {
 
 ## جرّب المثال
 
-انظر <span dir="ltr"><a href="example/"><code>example/</code></a></span> لكتالوج bilingual على <span dir="ltr"><code>LogViewer</code></span>: جلسات، وحماية للبيانات الحساسة، وتصدير zip / GitHub، وبثّ لحظي، وواجهة إنجليزية/عربية.
+<strong><a href="https://zyzto.github.io/Siglat/">المثال الحي — <span dir="ltr">zyzto.github.io/Siglat</span></a></strong>
 
-المثال على الويب: <span dir="ltr"><a href="https://zyzto.github.io/Siglat/">zyzto.github.io/Siglat</a></span>
+الكتالوج المستضاف هو بناء ويب <span dir="ltr"><code>example/</code></span>. التكامل المستمر ينشره بعد نجاح الاختبارات على <span dir="ltr">main</span>.
+
+كتالوج بلا Riverpod في <span dir="ltr"><a href="example/"><code>example/</code></a></span> — <span dir="ltr"><code>catalog.dart</code></span> (نصوص <span dir="ltr">en / ar / ja / zh / es</span>) و<span dir="ltr"><code>app.dart</code></span>. جلسات، وحماية للبيانات الحساسة، وتصدير zip / GitHub، وبثّ لحظي، وواجهة <span dir="ltr"><code>LogViewer</code></span>. قائمة اللغة بأعلام، وتغيير السمة بدائرة متوسّعة. نصوص السجلات تبقى إنجليزية.
 
 المثال بأسلوب package (web فقط في المستودع)؛ حلّل بـ:
 
 </div>
 
 ```bash
-cd example && flutter pub get && dart analyze --fatal-infos
+cd example && flutter pub get && dart analyze --fatal-infos && flutter test
 ```
 
 <div dir="rtl" lang="ar">
 
+<span dir="ltr"><code>example/test/screenshots_test.dart</code></span> يكتب صور العارض إلى <span dir="ltr"><a href="screenshots/"><code>screenshots/</code></a></span>.
+
 للتشغيل على جهاز، ولّد platforms الأخرى أولاً (<span dir="ltr"><code>flutter create . --platforms=android,ios</code></span> داخل <span dir="ltr"><code>example/</code></span>). التفاصيل: <span dir="ltr"><a href="example/README.md">example/README.md</a></span>.
 
+اختبارات الحزمة:
+
 </div>
+
+```bash
+dart analyze --fatal-infos && flutter test
+```
 
 ---
 

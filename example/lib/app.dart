@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_logging_service/flutter_logging_service.dart';
 
+import 'appearance_toggles.dart';
 import 'catalog.dart';
+import 'theme_ripple.dart';
 
 enum ExamplePreviewLayout { mobile, desktop }
 
@@ -30,35 +32,50 @@ class ExampleApp extends StatefulWidget {
 
 class _ExampleAppState extends State<ExampleApp> {
   late String _language = widget.initialLanguage;
-  late ThemeMode _themeMode = widget.initialThemeMode;
+  late ThemeMode _themeMode = widget.initialThemeMode == ThemeMode.dark
+      ? ThemeMode.dark
+      : ThemeMode.light;
+  var _layout = ExamplePreviewLayout.mobile;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: translateExample('app_title', _language),
+      title: translateCatalog('app_title', _language),
       debugShowCheckedModeBanner: false,
-      locale: Locale(_language),
-      supportedLocales: const [Locale('en'), Locale('ar')],
+      locale: catalogFlutterLocale(_language),
+      supportedLocales: [for (final item in catalogLocales) item.locale],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: exampleTheme(Brightness.light),
-      darkTheme: exampleTheme(Brightness.dark),
+      theme: catalogTheme(Brightness.light),
+      darkTheme: catalogTheme(Brightness.dark),
       themeMode: _themeMode,
+      builder: (context, child) {
+        return ThemeRippleHost(
+          overlay: CatalogAppearanceToggles(
+            localeCode: _language,
+            themeMode: _themeMode,
+            isMobileLayout: _layout == ExamplePreviewLayout.mobile,
+            onSelectLocale: (code) => setState(() => _language = code),
+            onToggleTheme: () => setState(() {
+              _themeMode = _themeMode == ThemeMode.dark
+                  ? ThemeMode.light
+                  : ThemeMode.dark;
+            }),
+            onToggleLayout: () => setState(() {
+              _layout = _layout == ExamplePreviewLayout.mobile
+                  ? ExamplePreviewLayout.desktop
+                  : ExamplePreviewLayout.mobile;
+            }),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: ExampleLogsPage(
         localeCode: _language,
-        onToggleLanguage: () {
-          setState(() => _language = _language == 'en' ? 'ar' : 'en');
-        },
-        onToggleTheme: () {
-          setState(() {
-            _themeMode = _themeMode == ThemeMode.dark
-                ? ThemeMode.light
-                : ThemeMode.dark;
-          });
-        },
+        layout: _layout,
       ),
     );
   }
@@ -68,28 +85,25 @@ class ExampleLogsPage extends StatefulWidget {
   const ExampleLogsPage({
     super.key,
     required this.localeCode,
-    required this.onToggleLanguage,
-    required this.onToggleTheme,
+    required this.layout,
   });
 
   final String localeCode;
-  final VoidCallback onToggleLanguage;
-  final VoidCallback onToggleTheme;
+  final ExamplePreviewLayout layout;
 
   @override
   State<ExampleLogsPage> createState() => _ExampleLogsPageState();
 }
 
 class _ExampleLogsPageState extends State<ExampleLogsPage> {
-  ExamplePreviewLayout _layout = ExamplePreviewLayout.mobile;
   String _status = '';
   int _viewerEpoch = 0;
 
-  String t(String key) => translateExample(key, widget.localeCode);
+  String t(String key) => translateCatalog(key, widget.localeCode);
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = _layout == ExamplePreviewLayout.mobile;
+    final isMobile = widget.layout == ExamplePreviewLayout.mobile;
     final page = _buildScaffold(isMobile: isMobile);
     if (!isMobile || MediaQuery.sizeOf(context).width <= 420) return page;
 
@@ -104,39 +118,11 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
   }
 
   Widget _buildScaffold({required bool isMobile}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
         title: Text(t('app_title')),
         actions: [
-          IconButton(
-            key: const ValueKey('layout_toggle'),
-            tooltip: isMobile ? t('layout_desktop') : t('layout_mobile'),
-            icon: Icon(
-              isMobile ? Icons.desktop_windows_outlined : Icons.smartphone,
-            ),
-            onPressed: () {
-              setState(() {
-                _layout = isMobile
-                    ? ExamplePreviewLayout.desktop
-                    : ExamplePreviewLayout.mobile;
-              });
-            },
-          ),
-          IconButton(
-            key: const ValueKey('theme_toggle'),
-            tooltip: isDark ? t('theme_light') : t('theme_dark'),
-            icon: Icon(
-              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            ),
-            onPressed: widget.onToggleTheme,
-          ),
-          IconButton(
-            key: const ValueKey('language_toggle'),
-            tooltip: t('language'),
-            icon: const Icon(Icons.language),
-            onPressed: widget.onToggleLanguage,
-          ),
+          SizedBox(width: 160 * MediaQuery.textScalerOf(context).scale(1)),
         ],
       ),
       body: isMobile ? _mobileBody() : _desktopBody(),
@@ -183,10 +169,20 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              '${t('session')}: $sid',
-              key: const ValueKey('session_label'),
-              style: Theme.of(context).textTheme.titleSmall,
+            Row(
+              children: [
+                Text(
+                  '${t('session')}: ',
+                  key: const ValueKey('session_label'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Expanded(
+                  child: catalogIsolateLabel(
+                    sid,
+                    Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(
@@ -195,7 +191,11 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
             ),
             if (_status.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(_status, key: const ValueKey('status_label')),
+              Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(_status, key: const ValueKey('status_label')),
+              ),
             ],
             const SizedBox(height: 8),
             Wrap(
@@ -209,8 +209,7 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
                     icon: Icon(action.icon, size: 18),
                     label: Text(t(action.labelKey)),
                     style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(0, 48),
                     ),
                   ),
               ],
@@ -222,37 +221,37 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
   }
 
   List<_ExampleAction> get _actions => [
-            (
-              key: const ValueKey('emit_logs'),
-              icon: Icons.bug_report_outlined,
-              labelKey: 'emit',
-              onPressed: _emitLogs,
-            ),
-            (
-              key: const ValueKey('new_session'),
-              icon: Icons.refresh,
-              labelKey: 'new_session',
-              onPressed: _newSession,
-            ),
-            (
-              key: const ValueKey('export_zip'),
-              icon: Icons.archive_outlined,
-              labelKey: 'export_zip',
-              onPressed: _exportZip,
-            ),
-            (
-              key: const ValueKey('github_issue'),
-              icon: Icons.content_copy_outlined,
-              labelKey: 'github',
-              onPressed: _copyGithubBody,
-            ),
-            (
-              key: const ValueKey('clear_logs'),
-              icon: Icons.delete_outline,
-              labelKey: 'clear',
-              onPressed: _clear,
-            ),
-          ];
+        (
+          key: const ValueKey('emit_logs'),
+          icon: Icons.bug_report_outlined,
+          labelKey: 'emit',
+          onPressed: _emitLogs,
+        ),
+        (
+          key: const ValueKey('new_session'),
+          icon: Icons.refresh,
+          labelKey: 'new_session',
+          onPressed: _newSession,
+        ),
+        (
+          key: const ValueKey('export_zip'),
+          icon: Icons.archive_outlined,
+          labelKey: 'export_zip',
+          onPressed: _exportZip,
+        ),
+        (
+          key: const ValueKey('github_issue'),
+          icon: Icons.content_copy_outlined,
+          labelKey: 'github',
+          onPressed: _copyGithubBody,
+        ),
+        (
+          key: const ValueKey('clear_logs'),
+          icon: Icons.delete_outline,
+          labelKey: 'clear',
+          onPressed: _clear,
+        ),
+      ];
 
   Widget _viewer() {
     return LogViewer(
@@ -269,19 +268,24 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
 
   void _newSession() {
     final id = LoggingService.startSession(extra: 'manual');
-    setState(() => _status = '${t('session_started')} $id');
+    setState(() => _status = '${t('session_started')} ${catalogIsolateLtr(id)}');
   }
 
   Future<void> _exportZip() async {
     final path = await LoggingService.exportLogsZip();
     if (!mounted) return;
     setState(() {
-      _status = path == null ? t('export_fail') : '${t('export_ok')}: $path';
+      _status = path == null
+          ? t('export_fail')
+          : '${t('export_ok')}: ${catalogIsolateLtr(path)}';
     });
   }
 
   Future<void> _copyGithubBody() async {
-    final body = await LoggingService.formatLogsForGitHub(t('github_steps'));
+    final body = await LoggingService.formatLogsForGitHub(
+      t('github_steps'),
+      labels: githubLogLabelsFor(widget.localeCode),
+    );
     await Clipboard.setData(ClipboardData(text: body));
     if (!mounted) return;
     setState(() => _status = t('copied'));

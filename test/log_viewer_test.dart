@@ -141,4 +141,32 @@ void main() {
 
     expect(find.widgetWithText(AppBar, 'My Logs'), findsOneWidget);
   });
+
+  testWidgets('hosts can localize level filter labels', (tester) async {
+    await initWithLogs();
+
+    await tester.pumpWidget(
+      wrap(
+        const LogViewer(
+          showAppBar: false,
+          labels: LogViewerLabels(
+            allLevels: 'Todos',
+            errorPlus: 'ERROR o más',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(DropdownButton<int?>));
+    await tester.pumpAndSettle();
+    expect(find.text('Todos'), findsWidgets);
+    expect(find.text('ERROR o más'), findsOneWidget);
+    expect(find.text('ERROR+'), findsNothing);
+
+    await tester.tap(find.text('ERROR o más').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('gamma err'), findsOneWidget);
+    expect(find.textContaining('alpha hello'), findsNothing);
+  });
 }

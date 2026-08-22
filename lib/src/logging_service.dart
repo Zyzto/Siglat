@@ -15,6 +15,26 @@ import 'log_session.dart';
 import 'logging_config.dart';
 import 'logging_levels.dart';
 
+/// Optional copy for [LoggingService.formatLogsForGitHub] headings.
+class GitHubLogLabels {
+  const GitHubLogLabels({
+    this.notInitialized = '_LoggingService not initialized_',
+    this.webLogs = '### Logs (web / memory)',
+    this.empty = '(empty)',
+    this.mainLog = '### Main Log (last {count} lines)',
+    this.crashLog = '### Crash Log',
+  });
+
+  final String notInitialized;
+  final String webLogs;
+  final String empty;
+  final String mainLog;
+  final String crashLog;
+
+  String formatMainLog(int count) =>
+      mainLog.replaceAll('{count}', '$count');
+}
+
 /// Core logging service with file persistence, aggregation, sessions,
 /// masking, streaming, and optional isolate-backed writes.
 class LoggingService {
@@ -649,7 +669,10 @@ class LoggingService {
   }
 
   /// Format a GitHub issue body with recent (masked) logs.
-  static Future<String> formatLogsForGitHub(String userDescription) async {
+  static Future<String> formatLogsForGitHub(
+    String userDescription, {
+    GitHubLogLabels labels = const GitHubLogLabels(),
+  }) async {
     final buffer = StringBuffer()
       ..writeln(userDescription)
       ..writeln('')
@@ -657,17 +680,17 @@ class LoggingService {
       ..writeln('');
 
     if (!_initialized) {
-      buffer.writeln('_LoggingService not initialized_');
+      buffer.writeln(labels.notInitialized);
       return buffer.toString();
     }
 
     await flush();
 
     if (kIsWeb) {
-      buffer.writeln('### Logs (web / memory)');
+      buffer.writeln(labels.webLogs);
       buffer.writeln('```');
       final dump = _ring.dump(maxLines: 500);
-      buffer.writeln(dump.isEmpty ? '(empty)' : dump);
+      buffer.writeln(dump.isEmpty ? labels.empty : dump);
       buffer.writeln('```');
       buffer.writeln('');
       return buffer.toString();
@@ -675,7 +698,7 @@ class LoggingService {
 
     final content = await getLogContent(maxLines: 500);
     final lines = content.split('\n');
-    buffer.writeln('### Main Log (last ${lines.length} lines)');
+    buffer.writeln(labels.formatMainLog(lines.length));
     buffer.writeln('```');
     buffer.writeln(content);
     buffer.writeln('```');
@@ -683,7 +706,7 @@ class LoggingService {
 
     final crash = await _store?.readCrashTail();
     if (crash != null && crash.trim().isNotEmpty) {
-      buffer.writeln('### Crash Log');
+      buffer.writeln(labels.crashLog);
       buffer.writeln('```');
       buffer.writeln(crash);
       buffer.writeln('```');

@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-08-22
+
+### Added
+- `LogViewerLabels.debugPlus` / `infoPlus` / `warningPlus` / `errorPlus` so hosts can localize level filters
+- `GitHubLogLabels` for `formatLogsForGitHub` issue headings
+- Five-locale example catalog (en / ar / ja / zh / es) with a flag language menu, circular theme reveal, and layout toggle
+
+### Changed
+- `LogViewer` keeps log lines LTR so ISO timestamps stay stable in RTL
+- GitHub Pages deploys from CI after tests pass on `main`
+
 ## [0.2.0] - 2026-08-06
 
 ### Added

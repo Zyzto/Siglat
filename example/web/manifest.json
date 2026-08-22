@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#FFF8F0",
     "theme_color": "#8B6914",
-    "description": "Bilingual Flutter logging viewer for flutter_logging_service.",
+    "description": "Flutter logging viewer catalog for flutter_logging_service (en, ar, ja, zh, es).",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

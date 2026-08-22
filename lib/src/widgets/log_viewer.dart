@@ -8,6 +8,9 @@ import '../logging_levels.dart';
 import '../logging_service.dart';
 
 /// Labels for [LogViewer] (i18n-agnostic; override for localization).
+///
+/// Level tokens (`DEBUG+`, …) stay Latin by default so they match file
+/// markers. Hosts can still replace every string, including those.
 class LogViewerLabels {
   const LogViewerLabels({
     this.title = 'Logs',
@@ -17,6 +20,10 @@ class LogViewerLabels {
     this.live = 'Live',
     this.empty = 'No log entries',
     this.allLevels = 'All',
+    this.debugPlus = 'DEBUG+',
+    this.infoPlus = 'INFO+',
+    this.warningPlus = 'WARNING+',
+    this.errorPlus = 'ERROR+',
   });
 
   final String title;
@@ -26,6 +33,10 @@ class LogViewerLabels {
   final String live;
   final String empty;
   final String allLevels;
+  final String debugPlus;
+  final String infoPlus;
+  final String warningPlus;
+  final String errorPlus;
 }
 
 /// Reusable in-app log viewer with level/keyword filters and optional live mode.
@@ -154,6 +165,7 @@ class _LogViewerState extends State<LogViewer> {
             children: [
               FilterChip(
                 label: Text(widget.labels.live),
+                tooltip: widget.labels.live,
                 selected: _live,
                 onSelected: (v) {
                   setState(() => _live = v);
@@ -166,34 +178,51 @@ class _LogViewerState extends State<LogViewer> {
                   }
                 },
               ),
-              DropdownButton<int?>(
-                value: _levelFilter,
-                hint: Text(widget.labels.allLevels),
-                items: [
-                  DropdownMenuItem(
-                    value: null,
-                    child: Text(widget.labels.allLevels),
-                  ),
-                  const DropdownMenuItem(value: LogLevel.debug, child: Text('DEBUG+')),
-                  const DropdownMenuItem(value: LogLevel.info, child: Text('INFO+')),
-                  const DropdownMenuItem(
-                    value: LogLevel.warning,
-                    child: Text('WARNING+'),
-                  ),
-                  const DropdownMenuItem(value: LogLevel.error, child: Text('ERROR+')),
-                ],
-                onChanged: (v) => setState(() => _levelFilter = v),
+              Semantics(
+                label: widget.labels.allLevels,
+                button: true,
+                child: DropdownButton<int?>(
+                  value: _levelFilter,
+                  hint: Text(widget.labels.allLevels),
+                  items: [
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(widget.labels.allLevels),
+                    ),
+                    DropdownMenuItem(
+                      value: LogLevel.debug,
+                      child: Text(widget.labels.debugPlus),
+                    ),
+                    DropdownMenuItem(
+                      value: LogLevel.info,
+                      child: Text(widget.labels.infoPlus),
+                    ),
+                    DropdownMenuItem(
+                      value: LogLevel.warning,
+                      child: Text(widget.labels.warningPlus),
+                    ),
+                    DropdownMenuItem(
+                      value: LogLevel.error,
+                      child: Text(widget.labels.errorPlus),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _levelFilter = v),
+                ),
               ),
-              SizedBox(
-                width: 180,
-                child: TextField(
-                  controller: _filterController,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: widget.labels.filterHint,
-                    border: const OutlineInputBorder(),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 160, maxWidth: 280),
+                child: Semantics(
+                  label: widget.labels.filterHint,
+                  textField: true,
+                  child: TextField(
+                    controller: _filterController,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: widget.labels.filterHint,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (v) => setState(() => _filter = v),
                   ),
-                  onChanged: (v) => setState(() => _filter = v),
                 ),
               ),
               TextButton.icon(
@@ -213,20 +242,29 @@ class _LogViewerState extends State<LogViewer> {
           child: Container(
             color: theme.colorScheme.surfaceContainerHighest,
             child: filtered.isEmpty
-                ? Center(child: Text(widget.labels.empty))
+                ? Center(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(widget.labels.empty),
+                    ),
+                  )
                 : ListView.builder(
                     controller: _scroll,
                     padding: const EdgeInsets.all(8),
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
                       final r = filtered[index];
-                      return Text(
-                        r.toDisplayLine(),
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                          color: _colorFor(r, theme.brightness) ??
-                              theme.colorScheme.onSurface,
+                      return Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          r.toDisplayLine(),
+                          textAlign: TextAlign.left,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 12,
+                            color: _colorFor(r, theme.brightness) ??
+                                theme.colorScheme.onSurface,
+                          ),
                         ),
                       );
                     },

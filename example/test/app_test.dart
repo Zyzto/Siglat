@@ -89,7 +89,7 @@ void main() {
     expect(find.textContaining('User signed in'), findsOneWidget);
   });
 
-  testWidgets('language toggle rebuilds chrome without dropping logs', (
+  testWidgets('language menu rebuilds chrome without dropping logs', (
     tester,
   ) async {
     await pumpExampleApp(tester);
@@ -97,12 +97,18 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('language_toggle')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('language_menu')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('language_option_ar')));
+    await tester.pumpAndSettle();
 
     expect(find.text('سجلات'), findsOneWidget);
     expect(find.text('Siglat'), findsNothing);
     expect(find.textContaining('User signed in'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('language_toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language_option_en')));
     await tester.pumpAndSettle();
     expect(find.text('Siglat'), findsOneWidget);
   });

@@ -26,6 +26,16 @@ void main() {
       expect(body, contains('_LoggingService not initialized_'));
     });
 
+    test('formatLogsForGitHub uses host labels', () async {
+      final body = await LoggingService.formatLogsForGitHub(
+        'bug report',
+        labels: const GitHubLogLabels(
+          notInitialized: '_servicio no listo_',
+        ),
+      );
+      expect(body, contains('_servicio no listo_'));
+    });
+
     test('memory getLogContent + GitHub include crash and maxLines', () async {
       await LoggingService.init(
         const LoggingConfig(
