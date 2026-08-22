@@ -597,7 +597,7 @@ class LoggingService {
     await flush();
     try {
       final exportDir = await _resolveExportDir();
-      return _store?.exportText(
+      return await _store?.exportText(
         appName: _config!.appName,
         exportDir: exportDir,
       );
@@ -615,7 +615,7 @@ class LoggingService {
     await flush();
     try {
       final exportDir = await _resolveExportDir();
-      return _store?.exportZip(
+      return await _store?.exportZip(
         appName: _config!.appName,
         exportDir: exportDir,
         type: type,

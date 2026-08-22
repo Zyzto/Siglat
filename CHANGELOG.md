@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.2] - 2026-08-22
+
+### Fixed
+- Await export helpers so `dart analyze` is clean for pub.dev publish
+
 ## [0.2.1] - 2026-08-22
 
 ### Added
