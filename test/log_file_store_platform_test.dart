@@ -1,7 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_logging_service/flutter_logging_service.dart';
-import 'package:flutter_logging_service/src/log_file_store_factory_io.dart';
+import 'package:flutter_logging_service/src/log_file_store_factory_io.dart'
+    as io;
 import 'package:flutter_logging_service/src/log_file_store_io.dart';
 import 'package:flutter_logging_service/src/log_file_store_isolate.dart';
 import 'package:flutter_logging_service/src/log_file_store_stub.dart' as stub;
@@ -11,9 +12,9 @@ import 'package:path/path.dart' as p;
 void main() {
   group('platform factory', () {
     test('IO factory selects isolate vs queued store', () {
-      expect(createPlatformLogFileStore(useIsolate: true),
+      expect(io.createPlatformLogFileStore(useIsolate: true),
           isA<IsolateLogFileStore>());
-      expect(createPlatformLogFileStore(useIsolate: false),
+      expect(io.createPlatformLogFileStore(useIsolate: false),
           isA<QueuedLogFileStore>());
     });
 
