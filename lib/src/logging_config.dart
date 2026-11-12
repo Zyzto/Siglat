@@ -91,8 +91,8 @@ class LoggingConfig {
     this.useIsolateWriter = true,
     this.enableConsole = true,
     this.enableConsoleInRelease = false,
-  })  : logFileName = logFileName ?? '$appName.log',
-        crashLogFileName = crashLogFileName ?? '${appName}_crashes.log';
+  }) : logFileName = logFileName ?? '$appName.log',
+       crashLogFileName = crashLogFileName ?? '${appName}_crashes.log';
 
   /// Effective min level when [minLogLevel] is null.
   int resolveMinLogLevel({required bool releaseMode}) {

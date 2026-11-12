@@ -14,10 +14,7 @@ void main() {
 
   group('getLogContent / GitHub / sizes', () {
     test('getLogContent throws when not initialized', () async {
-      expect(
-        () => LoggingService.getLogContent(),
-        throwsA(isA<StateError>()),
-      );
+      expect(() => LoggingService.getLogContent(), throwsA(isA<StateError>()));
     });
 
     test('formatLogsForGitHub when uninitialized', () async {
@@ -29,9 +26,7 @@ void main() {
     test('formatLogsForGitHub uses host labels', () async {
       final body = await LoggingService.formatLogsForGitHub(
         'bug report',
-        labels: const GitHubLogLabels(
-          notInitialized: '_servicio no listo_',
-        ),
+        labels: const GitHubLogLabels(notInitialized: '_servicio no listo_'),
       );
       expect(body, contains('_servicio no listo_'));
     });
@@ -182,8 +177,10 @@ void main() {
         keywords: ['alpha', 'beta'],
         matchAll: true,
       );
-      expect(andHits.every((l) => l.contains('alpha') && l.contains('beta')),
-          isTrue);
+      expect(
+        andHits.every((l) => l.contains('alpha') && l.contains('beta')),
+        isTrue,
+      );
       expect(andHits, isNotEmpty);
 
       final capped = await LoggingService.searchLogs(
@@ -246,20 +243,22 @@ void main() {
       expect(zip, isNull);
     });
 
-    test('hard rotation creates .1 and rotateAndCleanupLogs succeeds',
-        () async {
-      for (var i = 0; i < 80; i++) {
-        LoggingService.info('payload $i ${'y' * 40}');
-      }
-      await LoggingService.flush();
+    test(
+      'hard rotation creates .1 and rotateAndCleanupLogs succeeds',
+      () async {
+        for (var i = 0; i < 80; i++) {
+          LoggingService.info('payload $i ${'y' * 40}');
+        }
+        await LoggingService.flush();
 
-      final ok = await LoggingService.rotateAndCleanupLogs();
-      expect(ok, isTrue);
+        final ok = await LoggingService.rotateAndCleanupLogs();
+        expect(ok, isTrue);
 
-      final rotated = File(p.join(tempDir.path, 'StoreP1.log.1'));
-      expect(await rotated.exists(), isTrue);
-      expect(await rotated.length(), greaterThan(0));
-    });
+        final rotated = File(p.join(tempDir.path, 'StoreP1.log.1'));
+        expect(await rotated.exists(), isTrue);
+        expect(await rotated.length(), greaterThan(0));
+      },
+    );
 
     test('maxLogFiles drops oldest rotated file', () async {
       // Force three rotations with small max size

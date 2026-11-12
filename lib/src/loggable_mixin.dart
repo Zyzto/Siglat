@@ -1,7 +1,7 @@
 import 'logging_service.dart';
 
 /// Mixin that provides logging methods with automatic component detection
-/// 
+///
 /// Classes using this mixin can call logDebug, logInfo, logWarning, logError, logSevere
 /// without needing to specify the component name - it's automatically extracted
 /// from the class's runtimeType.

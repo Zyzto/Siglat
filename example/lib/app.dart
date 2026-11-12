@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_logging_service/flutter_logging_service.dart';
 
 import 'appearance_toggles.dart';
@@ -44,11 +43,7 @@ class _ExampleAppState extends State<ExampleApp> {
       debugShowCheckedModeBanner: false,
       locale: catalogFlutterLocale(_language),
       supportedLocales: [for (final item in catalogLocales) item.locale],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: catalogTheme(Brightness.light),
       darkTheme: catalogTheme(Brightness.dark),
       themeMode: _themeMode,
@@ -73,10 +68,7 @@ class _ExampleAppState extends State<ExampleApp> {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: ExampleLogsPage(
-        localeCode: _language,
-        layout: _layout,
-      ),
+      home: ExampleLogsPage(localeCode: _language, layout: _layout),
     );
   }
 }
@@ -110,9 +102,7 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Center(
-        child: FittedBox(
-          child: _PhoneFrame(child: page),
-        ),
+        child: FittedBox(child: _PhoneFrame(child: page)),
       ),
     );
   }
@@ -221,37 +211,37 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
   }
 
   List<_ExampleAction> get _actions => [
-        (
-          key: const ValueKey('emit_logs'),
-          icon: Icons.bug_report_outlined,
-          labelKey: 'emit',
-          onPressed: _emitLogs,
-        ),
-        (
-          key: const ValueKey('new_session'),
-          icon: Icons.refresh,
-          labelKey: 'new_session',
-          onPressed: _newSession,
-        ),
-        (
-          key: const ValueKey('export_zip'),
-          icon: Icons.archive_outlined,
-          labelKey: 'export_zip',
-          onPressed: _exportZip,
-        ),
-        (
-          key: const ValueKey('github_issue'),
-          icon: Icons.content_copy_outlined,
-          labelKey: 'github',
-          onPressed: _copyGithubBody,
-        ),
-        (
-          key: const ValueKey('clear_logs'),
-          icon: Icons.delete_outline,
-          labelKey: 'clear',
-          onPressed: _clear,
-        ),
-      ];
+    (
+      key: const ValueKey('emit_logs'),
+      icon: Icons.bug_report_outlined,
+      labelKey: 'emit',
+      onPressed: _emitLogs,
+    ),
+    (
+      key: const ValueKey('new_session'),
+      icon: Icons.refresh,
+      labelKey: 'new_session',
+      onPressed: _newSession,
+    ),
+    (
+      key: const ValueKey('export_zip'),
+      icon: Icons.archive_outlined,
+      labelKey: 'export_zip',
+      onPressed: _exportZip,
+    ),
+    (
+      key: const ValueKey('github_issue'),
+      icon: Icons.content_copy_outlined,
+      labelKey: 'github',
+      onPressed: _copyGithubBody,
+    ),
+    (
+      key: const ValueKey('clear_logs'),
+      icon: Icons.delete_outline,
+      labelKey: 'clear',
+      onPressed: _clear,
+    ),
+  ];
 
   Widget _viewer() {
     return LogViewer(
@@ -268,7 +258,9 @@ class _ExampleLogsPageState extends State<ExampleLogsPage> {
 
   void _newSession() {
     final id = LoggingService.startSession(extra: 'manual');
-    setState(() => _status = '${t('session_started')} ${catalogIsolateLtr(id)}');
+    setState(
+      () => _status = '${t('session_started')} ${catalogIsolateLtr(id)}',
+    );
   }
 
   Future<void> _exportZip() async {

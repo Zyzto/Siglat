@@ -69,14 +69,14 @@ class QueuedLogFileStore implements LogFileStore {
 
   @override
   Future<void> append(String text) => _enqueue(() async {
-        await _rotateIfNeededUnlocked();
-        await _log.writeAsString(text, mode: FileMode.append, flush: true);
-      });
+    await _rotateIfNeededUnlocked();
+    await _log.writeAsString(text, mode: FileMode.append, flush: true);
+  });
 
   @override
   Future<void> appendCrash(String text) => _enqueue(() async {
-        await _crash.writeAsString(text, mode: FileMode.append, flush: true);
-      });
+    await _crash.writeAsString(text, mode: FileMode.append, flush: true);
+  });
 
   @override
   Future<void> rotateIfNeeded() => _enqueue(_rotateIfNeededUnlocked);
@@ -209,29 +209,29 @@ class QueuedLogFileStore implements LogFileStore {
 
   @override
   Future<void> clear() => _enqueue(() async {
-        if (await _log.exists()) await _log.writeAsString('');
-        if (await _crash.exists()) await _crash.writeAsString('');
-        final logDir = Directory(_logsDir!);
-        for (var i = 1; i <= _maxLogFiles; i++) {
-          final f = File(p.join(logDir.path, '$_logFileName.$i'));
-          await _safeDelete(f);
-        }
-      });
+    if (await _log.exists()) await _log.writeAsString('');
+    if (await _crash.exists()) await _crash.writeAsString('');
+    final logDir = Directory(_logsDir!);
+    for (var i = 1; i <= _maxLogFiles; i++) {
+      final f = File(p.join(logDir.path, '$_logFileName.$i'));
+      await _safeDelete(f);
+    }
+  });
 
   @override
   Future<int> clearLogsBefore(Duration age) => _enqueue(() async {
-        final cutoff = DateTime.now().subtract(age);
-        var deleted = 0;
-        final logDir = Directory(_logsDir!);
-        for (var i = 1; i <= _maxLogFiles; i++) {
-          final f = File(p.join(logDir.path, '$_logFileName.$i'));
-          if (await f.exists()) {
-            final m = (await f.stat()).modified;
-            if (m.isBefore(cutoff) && await _safeDelete(f)) deleted++;
-          }
-        }
-        return deleted;
-      });
+    final cutoff = DateTime.now().subtract(age);
+    var deleted = 0;
+    final logDir = Directory(_logsDir!);
+    for (var i = 1; i <= _maxLogFiles; i++) {
+      final f = File(p.join(logDir.path, '$_logFileName.$i'));
+      if (await f.exists()) {
+        final m = (await f.stat()).modified;
+        if (m.isBefore(cutoff) && await _safeDelete(f)) deleted++;
+      }
+    }
+    return deleted;
+  });
 
   Future<String> _readLastBytes(File file, int maxBytes) async {
     final size = await file.length();
@@ -266,122 +266,117 @@ class QueuedLogFileStore implements LogFileStore {
 
   @override
   Future<String?> readCrashFull() => _enqueue(() async {
-        if (_crashLogFile == null || !await _crash.exists()) return null;
-        final s = await _crash.readAsString();
-        return s.isEmpty ? null : s;
-      });
+    if (_crashLogFile == null || !await _crash.exists()) return null;
+    final s = await _crash.readAsString();
+    return s.isEmpty ? null : s;
+  });
 
   @override
   Future<String?> exportText({
     required String appName,
     required String exportDir,
-  }) =>
-      _enqueue(() async {
-        final dir = Directory(exportDir);
-        if (!await dir.exists()) await dir.create(recursive: true);
-        final ts = DateTime.now().toIso8601String().replaceAll(':', '-');
-        final out = File(p.join(exportDir, '${appName}_logs_$ts.txt'));
-        final buffer = StringBuffer()
-          ..writeln('$appName Logs Export')
-          ..writeln('Generated: ${DateTime.now().toIso8601String()}')
-          ..writeln('=' * 80)
-          ..writeln('');
-        if (await _log.exists()) {
-          buffer.writeln('=== MAIN LOG ===');
-          buffer.writeln(await _log.readAsString());
-          buffer.writeln('');
-        }
-        if (await _crash.exists()) {
-          buffer.writeln('=== CRASH LOG ===');
-          buffer.writeln(await _crash.readAsString());
-          buffer.writeln('');
-        }
-        for (var i = 1; i <= _maxLogFiles; i++) {
-          final f = File(p.join(_logsDir!, '$_logFileName.$i'));
-          if (await f.exists()) {
-            buffer.writeln('=== ROTATED LOG $i ===');
-            buffer.writeln(await f.readAsString());
-            buffer.writeln('');
-          }
-        }
-        await out.writeAsString(buffer.toString());
-        return out.path;
-      });
+  }) => _enqueue(() async {
+    final dir = Directory(exportDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final ts = DateTime.now().toIso8601String().replaceAll(':', '-');
+    final out = File(p.join(exportDir, '${appName}_logs_$ts.txt'));
+    final buffer = StringBuffer()
+      ..writeln('$appName Logs Export')
+      ..writeln('Generated: ${DateTime.now().toIso8601String()}')
+      ..writeln('=' * 80)
+      ..writeln('');
+    if (await _log.exists()) {
+      buffer.writeln('=== MAIN LOG ===');
+      buffer.writeln(await _log.readAsString());
+      buffer.writeln('');
+    }
+    if (await _crash.exists()) {
+      buffer.writeln('=== CRASH LOG ===');
+      buffer.writeln(await _crash.readAsString());
+      buffer.writeln('');
+    }
+    for (var i = 1; i <= _maxLogFiles; i++) {
+      final f = File(p.join(_logsDir!, '$_logFileName.$i'));
+      if (await f.exists()) {
+        buffer.writeln('=== ROTATED LOG $i ===');
+        buffer.writeln(await f.readAsString());
+        buffer.writeln('');
+      }
+    }
+    await out.writeAsString(buffer.toString());
+    return out.path;
+  });
 
   @override
   Future<String?> exportZip({
     required String appName,
     required String exportDir,
     ExportType type = ExportType.all,
-  }) =>
-      _enqueue(() async {
-        final dir = Directory(exportDir);
-        if (!await dir.exists()) await dir.create(recursive: true);
-        final ts = DateTime.now().toIso8601String().replaceAll(':', '-');
-        final outPath = p.join(exportDir, '${appName}_logs_$ts.zip');
-        final archive = Archive();
+  }) => _enqueue(() async {
+    final dir = Directory(exportDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final ts = DateTime.now().toIso8601String().replaceAll(':', '-');
+    final outPath = p.join(exportDir, '${appName}_logs_$ts.zip');
+    final archive = Archive();
 
-        Future<void> addFile(File f, String name) async {
-          if (!await f.exists()) return;
-          if (type == ExportType.today) {
-            final m = (await f.stat()).modified;
-            final now = DateTime.now();
-            if (m.year != now.year || m.month != now.month || m.day != now.day) {
-              return;
-            }
-          }
-          final bytes = await f.readAsBytes();
-          archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    Future<void> addFile(File f, String name) async {
+      if (!await f.exists()) return;
+      if (type == ExportType.today) {
+        final m = (await f.stat()).modified;
+        final now = DateTime.now();
+        if (m.year != now.year || m.month != now.month || m.day != now.day) {
+          return;
         }
+      }
+      final bytes = await f.readAsBytes();
+      archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    }
 
-        await addFile(_log, _logFileName);
-        await addFile(_crash, _crashLogFileName);
-        if (type == ExportType.all) {
-          for (var i = 1; i <= _maxLogFiles; i++) {
-            final f = File(p.join(_logsDir!, '$_logFileName.$i'));
-            await addFile(f, '$_logFileName.$i');
-          }
-        }
+    await addFile(_log, _logFileName);
+    await addFile(_crash, _crashLogFileName);
+    if (type == ExportType.all) {
+      for (var i = 1; i <= _maxLogFiles; i++) {
+        final f = File(p.join(_logsDir!, '$_logFileName.$i'));
+        await addFile(f, '$_logFileName.$i');
+      }
+    }
 
-        if (archive.isEmpty) return null;
-        final encoded = ZipEncoder().encode(archive);
-        await File(outPath).writeAsBytes(Uint8List.fromList(encoded), flush: true);
-        return outPath;
-      });
+    if (archive.isEmpty) return null;
+    final encoded = ZipEncoder().encode(archive);
+    await File(outPath).writeAsBytes(Uint8List.fromList(encoded), flush: true);
+    return outPath;
+  });
 
   @override
   Future<List<String>> search({
     required List<String> keywords,
     bool matchAll = false,
     int maxLines = 2000,
-  }) =>
-      _enqueue(() async {
-        final lower = keywords.map((k) => k.toLowerCase()).toList();
-        final hits = <String>[];
+  }) => _enqueue(() async {
+    final lower = keywords.map((k) => k.toLowerCase()).toList();
+    final hits = <String>[];
 
-        Future<void> scan(File f) async {
-          if (!await f.exists()) return;
-          final content = await f.readAsString();
-          for (final line in content.split('\n')) {
-            if (line.trim().isEmpty) continue;
-            final l = line.toLowerCase();
-            final ok = matchAll
-                ? lower.every(l.contains)
-                : lower.any(l.contains);
-            if (ok) hits.add(line);
-            if (hits.length >= maxLines) return;
-          }
-        }
+    Future<void> scan(File f) async {
+      if (!await f.exists()) return;
+      final content = await f.readAsString();
+      for (final line in content.split('\n')) {
+        if (line.trim().isEmpty) continue;
+        final l = line.toLowerCase();
+        final ok = matchAll ? lower.every(l.contains) : lower.any(l.contains);
+        if (ok) hits.add(line);
+        if (hits.length >= maxLines) return;
+      }
+    }
 
-        await scan(_log);
-        if (hits.length < maxLines) await scan(_crash);
-        if (hits.length < maxLines) {
-          for (var i = 1; i <= _maxLogFiles && hits.length < maxLines; i++) {
-            await scan(File(p.join(_logsDir!, '$_logFileName.$i')));
-          }
-        }
-        return hits;
-      });
+    await scan(_log);
+    if (hits.length < maxLines) await scan(_crash);
+    if (hits.length < maxLines) {
+      for (var i = 1; i <= _maxLogFiles && hits.length < maxLines; i++) {
+        await scan(File(p.join(_logsDir!, '$_logFileName.$i')));
+      }
+    }
+    return hits;
+  });
 
   @override
   Future<String?> getLogFilePath() async => _logFile?.path;
@@ -391,23 +386,23 @@ class QueuedLogFileStore implements LogFileStore {
 
   @override
   Future<int> getLogFileSize() => _enqueue(() async {
-        if (_logFile == null || !await _log.exists()) return 0;
-        return _log.length();
-      });
+    if (_logFile == null || !await _log.exists()) return 0;
+    return _log.length();
+  });
 
   @override
   Future<int> getCrashLogFileSize() => _enqueue(() async {
-        if (_crashLogFile == null || !await _crash.exists()) return 0;
-        return _crash.length();
-      });
+    if (_crashLogFile == null || !await _crash.exists()) return 0;
+    return _crash.length();
+  });
 
   @override
   Future<void> flush() => _enqueue(() async {});
 
   @override
   Future<void> dispose() => _enqueue(() async {
-        _logFile = null;
-        _crashLogFile = null;
-        _logsDir = null;
-      });
+    _logFile = null;
+    _crashLogFile = null;
+    _logsDir = null;
+  });
 }

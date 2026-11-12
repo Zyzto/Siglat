@@ -49,17 +49,11 @@ void main() {
 
     final exportDir = p.join(tempDir.path, 'exports');
     await Directory(exportDir).create();
-    final zip = await store.exportZip(
-      appName: 'Iso',
-      exportDir: exportDir,
-    );
+    final zip = await store.exportZip(appName: 'Iso', exportDir: exportDir);
     expect(zip, isNotNull);
     expect(File(zip!).existsSync(), isTrue);
 
-    final text = await store.exportText(
-      appName: 'Iso',
-      exportDir: exportDir,
-    );
+    final text = await store.exportText(appName: 'Iso', exportDir: exportDir);
     expect(text, isNotNull);
 
     await store.clear();
@@ -106,29 +100,31 @@ void main() {
     await store.dispose();
   });
 
-  test('dispose mid-write does not hang; later ops fail or no-op safely',
-      () async {
-    final store = await openStore();
+  test(
+    'dispose mid-write does not hang; later ops fail or no-op safely',
+    () async {
+      final store = await openStore();
 
-    // Fire appends without awaiting all, then dispose.
-    final pending = <Future<void>>[
-      store.append('a\n'),
-      store.append('b\n'),
-      store.append('c\n'),
-    ];
-    await store.dispose();
+      // Fire appends without awaiting all, then dispose.
+      final pending = <Future<void>>[
+        store.append('a\n'),
+        store.append('b\n'),
+        store.append('c\n'),
+      ];
+      await store.dispose();
 
-    for (final f in pending) {
-      try {
-        await f.timeout(const Duration(seconds: 2));
-      } catch (_) {
-        // disposed / cancelled is acceptable
+      for (final f in pending) {
+        try {
+          await f.timeout(const Duration(seconds: 2));
+        } catch (_) {
+          // disposed / cancelled is acceptable
+        }
       }
-    }
 
-    // Second dispose should be safe.
-    await store.dispose();
-  });
+      // Second dispose should be safe.
+      await store.dispose();
+    },
+  );
 
   test('LoggingService with isolate writer end-to-end clear + size', () async {
     final store = IsolateLogFileStore();

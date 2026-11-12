@@ -12,10 +12,14 @@ import 'package:path/path.dart' as p;
 void main() {
   group('platform factory', () {
     test('IO factory selects isolate vs queued store', () {
-      expect(io.createPlatformLogFileStore(useIsolate: true),
-          isA<IsolateLogFileStore>());
-      expect(io.createPlatformLogFileStore(useIsolate: false),
-          isA<QueuedLogFileStore>());
+      expect(
+        io.createPlatformLogFileStore(useIsolate: true),
+        isA<IsolateLogFileStore>(),
+      );
+      expect(
+        io.createPlatformLogFileStore(useIsolate: false),
+        isA<QueuedLogFileStore>(),
+      );
     });
 
     test('web stub factory always returns MemoryLogFileStore', () {

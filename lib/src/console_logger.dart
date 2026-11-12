@@ -11,8 +11,8 @@ class ConsoleLogger {
     this.enabledInRelease = false,
     void Function(String line)? output,
     bool Function()? isReleaseMode,
-  })  : _output = output ?? print,
-        _isReleaseMode = isReleaseMode ?? (() => kReleaseMode);
+  }) : _output = output ?? print,
+       _isReleaseMode = isReleaseMode ?? (() => kReleaseMode);
 
   /// Prefix shown as `[name]` on each line (typically [LoggingConfig.appName]).
   final String name;
@@ -28,8 +28,7 @@ class ConsoleLogger {
   final void Function(String line) _output;
   final bool Function() _isReleaseMode;
 
-  bool get isEnabled =>
-      enabled && (!_isReleaseMode() || enabledInRelease);
+  bool get isEnabled => enabled && (!_isReleaseMode() || enabledInRelease);
 
   void debug(String message) => _write('DEBUG', message);
 

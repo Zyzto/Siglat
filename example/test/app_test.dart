@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_logging_service/flutter_logging_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,7 +119,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('emit_logs')));
     await tester.pumpAndSettle();
     expect(find.text('Wrote sample logs'), findsOneWidget);
-    expect(find.textContaining('mixin trail from SyncRepository'), findsWidgets);
+    expect(
+      find.textContaining('mixin trail from SyncRepository'),
+      findsWidgets,
+    );
     expect(find.textContaining('static Log helper'), findsWidgets);
 
     await tester.tap(find.byKey(const ValueKey('new_session')));

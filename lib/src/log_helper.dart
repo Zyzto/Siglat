@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'logging_service.dart';
 
 /// Helper class for logging in static contexts.

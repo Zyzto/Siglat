@@ -55,6 +55,10 @@
 
 <div dir="rtl" lang="ar">
 
+يتطلب الإصدار 1.0 كلاً من Flutter 3.50 وDart 3.14، ويستخدم
+`package:material_ui/material_ui.dart`. يجب ترحيل استيرادات Material وأنواع
+السمات في التطبيق المضيف مع الحزم؛ أنواع SDK القديمة غير قابلة للتبادل.
+
 ## لماذا سجلات؟
 
 يبدأ كثيرٌ من تطبيقات Flutter بـ <span dir="ltr">`print`</span> أو <span dir="ltr">`debugPrint`</span>… ثم يجيء وقت الحاجة الحقيقية:
@@ -142,7 +146,7 @@
 
 ```yaml
 dependencies:
-  flutter_logging_service: ^0.2.3
+  flutter_logging_service: ^1.0.0
 ```
 
 ```bash

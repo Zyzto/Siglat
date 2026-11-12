@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_logging_service/flutter_logging_service.dart';
 
 const exampleSeedColor = Color(0xFF8B6914);
@@ -179,7 +179,8 @@ const catalogTranslations = <String, Map<String, String>>{
     'export_zip': 'Zip',
     'github': 'Cuerpo del issue',
     'clear': 'Borrar',
-    'masking_note': 'El correo, la contraseña y los secretos personalizados se ocultan',
+    'masking_note':
+        'El correo, la contraseña y los secretos personalizados se ocultan',
     'copied': 'Copiado al portapapeles',
     'export_ok': 'Exportado',
     'export_fail': 'La exportación no está disponible en esta plataforma',

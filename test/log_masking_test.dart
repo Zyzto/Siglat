@@ -6,9 +6,7 @@ void main() {
     test('literal and regex rules apply', () {
       final masker = LogMasker()
         ..addRule(MaskingRule('SECRET', replacement: '***'))
-        ..addRule(
-          MaskingRule(r'\d{3}', isRegExp: true, replacement: '###'),
-        );
+        ..addRule(MaskingRule(r'\d{3}', isRegExp: true, replacement: '###'));
 
       expect(masker.mask('SECRET and 123'), '*** and ###');
     });

@@ -103,8 +103,11 @@ class LogAggregator {
 
   final Duration timeout;
   final int maxBufferSize;
-  final void Function(List<AggregationEntry> individuals, List<AggregatedGroup> groups)
-      onFlush;
+  final void Function(
+    List<AggregationEntry> individuals,
+    List<AggregatedGroup> groups,
+  )
+  onFlush;
 
   final List<AggregationEntry> _recent = [];
   Timer? _timer;
@@ -154,7 +157,8 @@ class LogAggregator {
       return;
     }
     final simpleBase =
-        base ?? '${similarLogs.first.record.maskedMessage.split('(').first.trim()}()';
+        base ??
+        '${similarLogs.first.record.maskedMessage.split('(').first.trim()}()';
     final group = AggregatedGroup(
       levelName: similarLogs.first.record.levelName,
       component: similarLogs.first.record.component,
@@ -203,7 +207,8 @@ class LogAggregator {
         final messages = similar.map((l) => l.record.maskedMessage).toList();
         final base = _extractBase(messages);
         final simpleBase =
-            base ?? '${similar.first.record.maskedMessage.split('(').first.trim()}()';
+            base ??
+            '${similar.first.record.maskedMessage.split('(').first.trim()}()';
         if (base != null ||
             similar
                     .map((m) => m.record.maskedMessage.split('(').first.trim())

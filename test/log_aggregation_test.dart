@@ -55,9 +55,7 @@ void main() {
       final many = AggregatedGroup(
         levelName: 'INFO',
         baseMessage: 'ping()',
-        variableParts: [
-          for (var i = 0; i < 8; i++) 'id=$i',
-        ],
+        variableParts: [for (var i = 0; i < 8; i++) 'id=$i'],
         count: 8,
         firstTimestamp: DateTime.now(),
         lastTimestamp: DateTime.now(),
@@ -146,7 +144,7 @@ void main() {
       final agg = LogAggregator(
         timeout: const Duration(hours: 1),
         maxBufferSize: 3,
-        onFlush: (_, __) => flushCount++,
+        onFlush: (_, _) => flushCount++,
       );
 
       agg.accept(AggregationEntry(_rec('a(1)')));
@@ -163,35 +161,37 @@ void main() {
       await LoggingService.dispose();
     });
 
-    test('writes [AGGREGATED] with count; ERROR/SEVERE stay individual',
-        () async {
-      final store = MemoryLogFileStore();
-      await LoggingService.init(
-        const LoggingConfig(
-          appName: 'AggP0',
-          enableAggregation: true,
-          aggregationTimeout: Duration(milliseconds: 40),
-          startNewSession: false,
-          enableConsole: false,
-        ),
-        store: store,
-      );
+    test(
+      'writes [AGGREGATED] with count; ERROR/SEVERE stay individual',
+      () async {
+        final store = MemoryLogFileStore();
+        await LoggingService.init(
+          const LoggingConfig(
+            appName: 'AggP0',
+            enableAggregation: true,
+            aggregationTimeout: Duration(milliseconds: 40),
+            startNewSession: false,
+            enableConsole: false,
+          ),
+          store: store,
+        );
 
-      LoggingService.info('fetch(id=1)');
-      LoggingService.info('fetch(id=2)');
-      LoggingService.error('fetch(id=9)');
-      LoggingService.severe('fetch(id=10)');
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      await LoggingService.flush();
+        LoggingService.info('fetch(id=1)');
+        LoggingService.info('fetch(id=2)');
+        LoggingService.error('fetch(id=9)');
+        LoggingService.severe('fetch(id=10)');
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        await LoggingService.flush();
 
-      final main = await store.readTail();
-      expect(main, contains('[AGGREGATED]'));
-      expect(main, contains('called 2 times'));
-      expect(main, contains('fetch(id=9)'));
-      expect(main, contains('fetch(id=10)'));
-      // ERROR/SEVERE must not be folded into the aggregate count
-      expect(main, isNot(contains('called 4 times')));
-    });
+        final main = await store.readTail();
+        expect(main, contains('[AGGREGATED]'));
+        expect(main, contains('called 2 times'));
+        expect(main, contains('fetch(id=9)'));
+        expect(main, contains('fetch(id=10)'));
+        // ERROR/SEVERE must not be folded into the aggregate count
+        expect(main, isNot(contains('called 4 times')));
+      },
+    );
 
     test('messages with error/stackTrace skip aggregation', () async {
       final store = MemoryLogFileStore();

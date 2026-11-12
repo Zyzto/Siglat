@@ -147,8 +147,7 @@ class MemoryLogFileStore implements LogFileStore {
     required String appName,
     required String exportDir,
     ExportType type = ExportType.all,
-  }) async =>
-      null;
+  }) async => null;
 
   @override
   Future<List<String>> search({
@@ -162,9 +161,7 @@ class MemoryLogFileStore implements LogFileStore {
     for (final line in lines) {
       if (line.trim().isEmpty) continue;
       final l = line.toLowerCase();
-      final ok = matchAll
-          ? lower.every(l.contains)
-          : lower.any(l.contains);
+      final ok = matchAll ? lower.every(l.contains) : lower.any(l.contains);
       if (ok) hits.add(line);
       if (hits.length >= maxLines) break;
     }

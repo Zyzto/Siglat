@@ -79,12 +79,12 @@ void main() {
 
   group('LogRingBuffer', () {
     LogRecord rec(String msg) => LogRecord(
-          timestamp: DateTime.now(),
-          level: LogLevel.info,
-          levelName: 'INFO',
-          message: msg,
-          maskedMessage: msg,
-        );
+      timestamp: DateTime.now(),
+      level: LogLevel.info,
+      levelName: 'INFO',
+      message: msg,
+      maskedMessage: msg,
+    );
 
     test('evicts oldest when over limit', () {
       final ring = LogRingBuffer(limit: 3);
@@ -138,7 +138,9 @@ void main() {
       LoggingService.info('three');
       await LoggingService.flush();
 
-      final msgs = LoggingService.bufferedRecords.map((r) => r.message).toList();
+      final msgs = LoggingService.bufferedRecords
+          .map((r) => r.message)
+          .toList();
       expect(msgs.length, 3);
       expect(msgs, isNot(contains('LoggingService initialized')));
       expect(msgs.last, 'three');

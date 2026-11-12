@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -216,157 +216,163 @@ class _CatalogAppearanceTogglesState extends State<CatalogAppearanceToggles>
       child: Focus(
         autofocus: _showMenu,
         child: Stack(
-      fit: StackFit.expand,
-      children: [
-        if (_showMenu)
-          Positioned.fill(
-            child: Semantics(
-              button: true,
-              label: t('dismiss_menu'),
-              child: GestureDetector(
-                key: const ValueKey('language_menu_dismiss'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _setMenuOpen(false),
-                child: const ColoredBox(color: Colors.transparent),
+          fit: StackFit.expand,
+          children: [
+            if (_showMenu)
+              Positioned.fill(
+                child: Semantics(
+                  button: true,
+                  label: t('dismiss_menu'),
+                  child: GestureDetector(
+                    key: const ValueKey('language_menu_dismiss'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _setMenuOpen(false),
+                    child: const ColoredBox(color: Colors.transparent),
+                  ),
+                ),
               ),
-            ),
-          ),
-        Positioned.directional(
-          textDirection: dir,
-          top: 0,
-          end: 0,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4, top: 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Material(
-                    color: cs.surfaceContainerHighest,
-                    elevation: 3,
-                    shadowColor: cs.shadow.withValues(alpha: 0.32),
-                    shape: StadiumBorder(side: BorderSide(color: cs.outline)),
-                    clipBehavior: Clip.antiAlias,
-                    child: IconTheme(
-                      data: IconThemeData(color: cs.onSurface, size: 22),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Semantics(
-                            button: true,
-                            label: layoutLabel,
-                            excludeSemantics: true,
-                            child: IconButton(
-                              key: const ValueKey('layout_toggle'),
-                              style: buttonStyle,
-                              onPressed: () {
-                                unawaited(_setMenuOpen(false));
-                                widget.onToggleLayout();
-                              },
-                              icon: Icon(
-                                widget.isMobileLayout
-                                    ? Icons.desktop_windows_outlined
-                                    : Icons.smartphone,
-                              ),
-                            ),
-                          ),
-                          Semantics(
-                            button: true,
-                            expanded: _wantMenu,
-                            label: languageLabel,
-                            excludeSemantics: true,
-                            child: KeyedSubtree(
-                              key: _languageToggle,
-                              child: IconButton(
-                                key: const ValueKey('language_toggle'),
-                                style: buttonStyle,
-                                onPressed: () => _setMenuOpen(!_wantMenu),
-                                icon: AnimatedBuilder(
-                                  animation: _globe,
-                                  builder: (context, child) {
-                                    return Transform(
-                                      alignment: Alignment.center,
-                                      transform: Matrix4.identity()
-                                        ..setEntry(3, 2, 0.002)
-                                        ..rotateY(
-                                          _globeTurn.value * math.pi * 2,
-                                        )
-                                        ..scaleByDouble(
-                                          _globeScale.value,
-                                          _globeScale.value,
-                                          _globeScale.value,
-                                          1,
-                                        ),
-                                      child: child,
-                                    );
+            Positioned.directional(
+              textDirection: dir,
+              top: 0,
+              end: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 4, top: 2),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Material(
+                        color: cs.surfaceContainerHighest,
+                        elevation: 3,
+                        shadowColor: cs.shadow.withValues(alpha: 0.32),
+                        shape: StadiumBorder(
+                          side: BorderSide(color: cs.outline),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: IconTheme(
+                          data: IconThemeData(color: cs.onSurface, size: 22),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Semantics(
+                                button: true,
+                                label: layoutLabel,
+                                excludeSemantics: true,
+                                child: IconButton(
+                                  key: const ValueKey('layout_toggle'),
+                                  style: buttonStyle,
+                                  onPressed: () {
+                                    unawaited(_setMenuOpen(false));
+                                    widget.onToggleLayout();
                                   },
-                                  child: const Icon(Icons.language_outlined),
+                                  icon: Icon(
+                                    widget.isMobileLayout
+                                        ? Icons.desktop_windows_outlined
+                                        : Icons.smartphone,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                          Semantics(
-                            button: true,
-                            label: themeLabel,
-                            excludeSemantics: true,
-                            child: KeyedSubtree(
-                              key: _themeToggle,
-                              child: IconButton(
-                                key: const ValueKey('theme_toggle'),
-                                style: buttonStyle,
-                                onPressed: _cycleTheme,
-                                icon: ScaleTransition(
-                                  scale: _themeScale,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 440),
-                                    switchInCurve: Curves.fastOutSlowIn,
-                                    switchOutCurve: Curves.fastOutSlowIn,
-                                    child: Icon(
-                                      dark
-                                          ? Icons.dark_mode_outlined
-                                          : Icons.light_mode_outlined,
-                                      key: ValueKey(widget.themeMode),
+                              Semantics(
+                                button: true,
+                                expanded: _wantMenu,
+                                label: languageLabel,
+                                excludeSemantics: true,
+                                child: KeyedSubtree(
+                                  key: _languageToggle,
+                                  child: IconButton(
+                                    key: const ValueKey('language_toggle'),
+                                    style: buttonStyle,
+                                    onPressed: () => _setMenuOpen(!_wantMenu),
+                                    icon: AnimatedBuilder(
+                                      animation: _globe,
+                                      builder: (context, child) {
+                                        return Transform(
+                                          alignment: Alignment.center,
+                                          transform: Matrix4.identity()
+                                            ..setEntry(3, 2, 0.002)
+                                            ..rotateY(
+                                              _globeTurn.value * math.pi * 2,
+                                            )
+                                            ..scaleByDouble(
+                                              _globeScale.value,
+                                              _globeScale.value,
+                                              _globeScale.value,
+                                              1,
+                                            ),
+                                          child: child,
+                                        );
+                                      },
+                                      child: const Icon(
+                                        Icons.language_outlined,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_showMenu) ...[
-                    const SizedBox(height: _kMenuGap),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end:
-                            _kToggleSize +
-                            (_kToggleSize - _kLanguageMenuWidth) / 2,
-                      ),
-                      child: FadeTransition(
-                        opacity: _menuFade,
-                        child: SlideTransition(
-                          position: _menuSlide,
-                          child: ScaleTransition(
-                            alignment: Alignment.topCenter,
-                            scale: _menuScale,
-                            child: _LanguageMenu(
-                              selectedCode: widget.localeCode,
-                              onSelect: _selectLocale,
-                            ),
+                              Semantics(
+                                button: true,
+                                label: themeLabel,
+                                excludeSemantics: true,
+                                child: KeyedSubtree(
+                                  key: _themeToggle,
+                                  child: IconButton(
+                                    key: const ValueKey('theme_toggle'),
+                                    style: buttonStyle,
+                                    onPressed: _cycleTheme,
+                                    icon: ScaleTransition(
+                                      scale: _themeScale,
+                                      child: AnimatedSwitcher(
+                                        duration: const Duration(
+                                          milliseconds: 440,
+                                        ),
+                                        switchInCurve: Curves.fastOutSlowIn,
+                                        switchOutCurve: Curves.fastOutSlowIn,
+                                        child: Icon(
+                                          dark
+                                              ? Icons.dark_mode_outlined
+                                              : Icons.light_mode_outlined,
+                                          key: ValueKey(widget.themeMode),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ],
+                      if (_showMenu) ...[
+                        const SizedBox(height: _kMenuGap),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            end:
+                                _kToggleSize +
+                                (_kToggleSize - _kLanguageMenuWidth) / 2,
+                          ),
+                          child: FadeTransition(
+                            opacity: _menuFade,
+                            child: SlideTransition(
+                              position: _menuSlide,
+                              child: ScaleTransition(
+                                alignment: Alignment.topCenter,
+                                scale: _menuScale,
+                                child: _LanguageMenu(
+                                  selectedCode: widget.localeCode,
+                                  onSelect: _selectLocale,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ],
+          ],
         ),
       ),
     );

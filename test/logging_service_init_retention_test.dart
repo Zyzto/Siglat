@@ -148,8 +148,9 @@ void main() {
         DateTime.now().subtract(const Duration(days: 5)),
       );
 
-      final deleted =
-          await LoggingService.clearLogsBefore(const Duration(days: 1));
+      final deleted = await LoggingService.clearLogsBefore(
+        const Duration(days: 1),
+      );
       expect(deleted, 1);
       expect(await rotated.exists(), isFalse);
     });

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_logging_service/flutter_logging_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,8 +31,9 @@ void main() {
     return MaterialApp(home: Scaffold(body: child));
   }
 
-  testWidgets('seeds from buffer and shows empty label when filtered out',
-      (tester) async {
+  testWidgets('seeds from buffer and shows empty label when filtered out', (
+    tester,
+  ) async {
     await initWithLogs();
 
     await tester.pumpWidget(
@@ -53,8 +54,9 @@ void main() {
     expect(find.text('Nothing here'), findsOneWidget);
   });
 
-  testWidgets('live stream appends new records; Live chip can pause',
-      (tester) async {
+  testWidgets('live stream appends new records; Live chip can pause', (
+    tester,
+  ) async {
     await initWithLogs();
 
     await tester.pumpWidget(wrap(const LogViewer(showAppBar: false)));
@@ -132,9 +134,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: const LogViewer(
-          labels: LogViewerLabels(title: 'My Logs'),
-        ),
+        home: const LogViewer(labels: LogViewerLabels(title: 'My Logs')),
       ),
     );
     await tester.pump();
@@ -149,10 +149,7 @@ void main() {
       wrap(
         const LogViewer(
           showAppBar: false,
-          labels: LogViewerLabels(
-            allLevels: 'Todos',
-            errorPlus: 'ERROR o más',
-          ),
+          labels: LogViewerLabels(allLevels: 'Todos', errorPlus: 'ERROR o más'),
         ),
       ),
     );

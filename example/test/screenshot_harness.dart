@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_logging_service/flutter_logging_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,10 +31,7 @@ Future<void> pumpExampleApp(
   await tester.pumpWidget(
     RepaintBoundary(
       key: const ValueKey('screenshot_root'),
-      child: ExampleApp(
-        initialLanguage: language,
-        initialThemeMode: themeMode,
-      ),
+      child: ExampleApp(initialLanguage: language, initialThemeMode: themeMode),
     ),
   );
   await tester.pumpAndSettle();

@@ -31,8 +31,7 @@ class GitHubLogLabels {
   final String mainLog;
   final String crashLog;
 
-  String formatMainLog(int count) =>
-      mainLog.replaceAll('{count}', '$count');
+  String formatMainLog(int count) => mainLog.replaceAll('{count}', '$count');
 }
 
 /// Core logging service with file persistence, aggregation, sessions,
@@ -84,7 +83,8 @@ class LoggingService {
     if (_initialized) return;
 
     _config = config;
-    _console = console ??
+    _console =
+        console ??
         ConsoleLogger(
           name: config.appName,
           enabled: config.enableConsole,
@@ -109,7 +109,8 @@ class LoggingService {
     );
 
     try {
-      _store = store ??
+      _store =
+          store ??
           ((_disableFileLogging || kIsWeb)
               ? MemoryLogFileStore()
               : createPlatformLogFileStore(
@@ -258,8 +259,9 @@ class LoggingService {
   }
 
   static String _consoleText(LogRecord record) {
-    final componentStr =
-        record.component != null ? '[${record.component}] ' : '';
+    final componentStr = record.component != null
+        ? '[${record.component}] '
+        : '';
     return '$componentStr${record.maskedMessage}';
   }
 
@@ -568,10 +570,7 @@ class LoggingService {
     }
 
     final main = await store!.readTail();
-    final lines = main
-        .split('\n')
-        .where((l) => l.trim().isNotEmpty)
-        .toList();
+    final lines = main.split('\n').where((l) => l.trim().isNotEmpty).toList();
     buffer.writeln('=== MAIN LOG ===');
     if (lines.isEmpty) {
       buffer.writeln('(No log entries found)');

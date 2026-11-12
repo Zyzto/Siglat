@@ -50,3 +50,9 @@ Thumbs.db
 
 # FVM Version Cache
 .fvm/
+
+# Local dependency resolution; never publish machine paths
+pubspec_overrides.yaml
+
+# Local semantic search index
+.zvec-grep/

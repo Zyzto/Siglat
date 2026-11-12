@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../log_record.dart';
@@ -262,7 +262,8 @@ class _LogViewerState extends State<LogViewer> {
                           style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 12,
-                            color: _colorFor(r, theme.brightness) ??
+                            color:
+                                _colorFor(r, theme.brightness) ??
                                 theme.colorScheme.onSurface,
                           ),
                         ),

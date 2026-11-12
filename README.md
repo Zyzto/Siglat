@@ -117,9 +117,13 @@ Rendered from the [`example/`](example/) catalog (`flutter test test/screenshots
 
 ## Install
 
+Version 1.0 requires Flutter 3.50 / Dart 3.14 and uses
+`package:material_ui/material_ui.dart`. Migrate host Material imports and
+public theme types together; legacy SDK Material types are not interchangeable.
+
 ```yaml
 dependencies:
-  flutter_logging_service: ^0.2.3
+  flutter_logging_service: ^1.0.0
 ```
 
 Or:

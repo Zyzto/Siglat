@@ -93,7 +93,10 @@ void main() {
           .map((r) => r.levelName)
           .toList();
 
-      expect(levels, containsAll(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'SEVERE']));
+      expect(
+        levels,
+        containsAll(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'SEVERE']),
+      );
       expect(
         LoggingService.bufferedRecords
             .where((r) => r.message == 'd')

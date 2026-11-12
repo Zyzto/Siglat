@@ -59,63 +59,62 @@ class IsolateLogFileStore implements LogFileStore {
     required int maxLogFiles,
     required int maxTotalLogSize,
     bool runStartupMaintenance = true,
-  }) =>
-      _enqueueMain(() async {
-        if (_opened) {
-          await _shutdownUnlocked();
+  }) => _enqueueMain(() async {
+    if (_opened) {
+      await _shutdownUnlocked();
+    }
+
+    _logsDir = logsDir;
+    _logFileName = logFileName;
+    _crashLogFileName = crashLogFileName;
+
+    await _reader.open(
+      logsDir: logsDir,
+      logFileName: logFileName,
+      crashLogFileName: crashLogFileName,
+      maxLogFileSize: maxLogFileSize,
+      maxLogFiles: maxLogFiles,
+      maxTotalLogSize: maxTotalLogSize,
+      runStartupMaintenance: false,
+    );
+
+    final ready = Completer<SendPort>();
+    final responses = ReceivePort();
+    _responses = responses;
+    _responseSub = responses.listen((message) {
+      if (message is SendPort) {
+        if (!ready.isCompleted) ready.complete(message);
+        return;
+      }
+      if (message is Map) {
+        final id = message['id'] as int;
+        final pending = _pending.remove(id);
+        if (pending == null) return;
+        if (message.containsKey('error')) {
+          pending.completeError(StateError(message['error'].toString()));
+        } else {
+          pending.complete(message['result']);
         }
+      }
+    });
 
-        _logsDir = logsDir;
-        _logFileName = logFileName;
-        _crashLogFileName = crashLogFileName;
+    _isolate = await Isolate.spawn(
+      _isolateMain,
+      responses.sendPort,
+      debugName: 'siglat-log-io',
+    );
+    _commands = await ready.future;
 
-        await _reader.open(
-          logsDir: logsDir,
-          logFileName: logFileName,
-          crashLogFileName: crashLogFileName,
-          maxLogFileSize: maxLogFileSize,
-          maxLogFiles: maxLogFiles,
-          maxTotalLogSize: maxTotalLogSize,
-          runStartupMaintenance: false,
-        );
-
-        final ready = Completer<SendPort>();
-        final responses = ReceivePort();
-        _responses = responses;
-        _responseSub = responses.listen((message) {
-          if (message is SendPort) {
-            if (!ready.isCompleted) ready.complete(message);
-            return;
-          }
-          if (message is Map) {
-            final id = message['id'] as int;
-            final pending = _pending.remove(id);
-            if (pending == null) return;
-            if (message.containsKey('error')) {
-              pending.completeError(StateError(message['error'].toString()));
-            } else {
-              pending.complete(message['result']);
-            }
-          }
-        });
-
-        _isolate = await Isolate.spawn(
-          _isolateMain,
-          responses.sendPort,
-          debugName: 'siglat-log-io',
-        );
-        _commands = await ready.future;
-
-        await _rpc('open', {
-          'logsDir': logsDir,
-          'logFileName': logFileName,
-          'crashLogFileName': crashLogFileName,
-          'maxLogFileSize': maxLogFileSize,
-          'maxLogFiles': maxLogFiles,
-          'maxTotalLogSize': maxTotalLogSize,
-        });
-        _opened = true;
-      });
+    await _rpc('open', {
+      'logsDir': logsDir,
+      'logFileName': logFileName,
+      'crashLogFileName': crashLogFileName,
+      'maxLogFileSize': maxLogFileSize,
+      'maxLogFiles': maxLogFiles,
+      'maxTotalLogSize': maxTotalLogSize,
+    });
+    _opened = true;
+  });
 
   @override
   Future<void> append(String text) =>
@@ -126,23 +125,19 @@ class IsolateLogFileStore implements LogFileStore {
       _enqueueMain(() => _rpc('appendCrash', {'text': text}));
 
   @override
-  Future<void> rotateIfNeeded() =>
-      _enqueueMain(() => _rpc('rotateIfNeeded'));
+  Future<void> rotateIfNeeded() => _enqueueMain(() => _rpc('rotateIfNeeded'));
 
   @override
-  Future<void> rotateOnStartup() =>
-      _enqueueMain(() => _rpc('rotateOnStartup'));
+  Future<void> rotateOnStartup() => _enqueueMain(() => _rpc('rotateOnStartup'));
 
   @override
   Future<void> clear() => _enqueueMain(() => _rpc('clear'));
 
   @override
   Future<int> clearLogsBefore(Duration age) => _enqueueMain(() async {
-        final result = await _rpc('clearLogsBefore', {
-          'ageMs': age.inMilliseconds,
-        });
-        return (result as int?) ?? 0;
-      });
+    final result = await _rpc('clearLogsBefore', {'ageMs': age.inMilliseconds});
+    return (result as int?) ?? 0;
+  });
 
   @override
   Future<String> readTail({int maxBytes = 5 * 1024 * 1024}) =>
@@ -160,49 +155,46 @@ class IsolateLogFileStore implements LogFileStore {
 
   @override
   Future<String?> readCrashFull() => _enqueueMain(() async {
-        await _rpc('flush');
-        return _reader.readCrashFull();
-      });
+    await _rpc('flush');
+    return _reader.readCrashFull();
+  });
 
   @override
   Future<String?> exportText({
     required String appName,
     required String exportDir,
-  }) =>
-      _enqueueMain(() async {
-        await _rpc('flush');
-        return _reader.exportText(appName: appName, exportDir: exportDir);
-      });
+  }) => _enqueueMain(() async {
+    await _rpc('flush');
+    return _reader.exportText(appName: appName, exportDir: exportDir);
+  });
 
   @override
   Future<String?> exportZip({
     required String appName,
     required String exportDir,
     ExportType type = ExportType.all,
-  }) =>
-      _enqueueMain(() async {
-        final result = await _rpc('exportZip', {
-          'appName': appName,
-          'exportDir': exportDir,
-          'type': type.name,
-        });
-        return result as String?;
-      });
+  }) => _enqueueMain(() async {
+    final result = await _rpc('exportZip', {
+      'appName': appName,
+      'exportDir': exportDir,
+      'type': type.name,
+    });
+    return result as String?;
+  });
 
   @override
   Future<List<String>> search({
     required List<String> keywords,
     bool matchAll = false,
     int maxLines = 2000,
-  }) =>
-      _enqueueMain(() async {
-        await _rpc('flush');
-        return _reader.search(
-          keywords: keywords,
-          matchAll: matchAll,
-          maxLines: maxLines,
-        );
-      });
+  }) => _enqueueMain(() async {
+    await _rpc('flush');
+    return _reader.search(
+      keywords: keywords,
+      matchAll: matchAll,
+      maxLines: maxLines,
+    );
+  });
 
   @override
   Future<String?> getLogFilePath() async =>
@@ -214,15 +206,15 @@ class IsolateLogFileStore implements LogFileStore {
 
   @override
   Future<int> getLogFileSize() => _enqueueMain(() async {
-        await _rpc('flush');
-        return _reader.getLogFileSize();
-      });
+    await _rpc('flush');
+    return _reader.getLogFileSize();
+  });
 
   @override
   Future<int> getCrashLogFileSize() => _enqueueMain(() async {
-        await _rpc('flush');
-        return _reader.getCrashLogFileSize();
-      });
+    await _rpc('flush');
+    return _reader.getCrashLogFileSize();
+  });
 
   @override
   Future<void> flush() => _enqueueMain(() => _rpc('flush'));
@@ -249,9 +241,9 @@ class IsolateLogFileStore implements LogFileStore {
 
   @override
   Future<void> dispose() => _enqueueMain(() async {
-        await _shutdownUnlocked();
-        await _reader.dispose();
-      });
+    await _shutdownUnlocked();
+    await _reader.dispose();
+  });
 }
 
 /// Isolate entrypoint — must be top-level.
@@ -428,8 +420,7 @@ void _isolateMain(SendPort mainSend) {
           break;
         case 'clearLogsBefore':
           final ageMs = args['ageMs'] as int;
-          final cutoff =
-              DateTime.now().subtract(Duration(milliseconds: ageMs));
+          final cutoff = DateTime.now().subtract(Duration(milliseconds: ageMs));
           var deleted = 0;
           for (var i = 1; i <= maxLogFiles; i++) {
             final f = File(p.join(logsDir!, '$logFileName.$i'));
